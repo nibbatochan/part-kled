@@ -2,9 +2,11 @@
 import { defaults, loadFromStorage, saveToStorage, withEffectsStart, withLightStart, type Params } from './core/params';
 import { WebEngine, pointBudget } from './web/WebEngine';
 import { sampleLite, type LiteSample } from './lite/sample';
+import { bakeFacet } from './lite/facetBake';
 import { DEPTH_MAX_SIDE, DepthEstimator } from './depth/DepthEstimator';
 import { Dropzone } from './ui/Dropzone';
 import { Frame } from './ui/Frame';
+import { Hud } from './ui/Hud';
 import { ExportPanel } from './ui/ExportPanel';
 import { MusicPanel } from './ui/MusicPanel';
 import { desktopApi, initDesktopMode } from './desktop';
@@ -12,8 +14,7 @@ import { Panel } from './ui/Panel';
 import { MAX_IMAGES, Thumbs } from './ui/Thumbs';
 import { LookPicker } from './ui/LookPicker';
 import { processImageFile, type ProcessedImage } from './utils/image';
-import { isModelFile, modelCloudFor, modelDepthFor, processModelFile } from './model/modelInput';
-import { CloudView } from './model/CloudView';
+import { bindAbout } from './ui/about';
 import { setupKeyboardShortcuts } from './utils/keys';
 import { ClipPlayer } from './video/ClipPlayer';
 
@@ -43,6 +44,7 @@ class App {
   private params: Params;
   public engine!: WebEngine;
   private frame!: Frame;
+  private hud!: Hud;
   private thumbs!: Thumbs;
   private looks?: LookPicker;
   // Picture history, as Photoshop's History panel: each step of a picture action knows how to undo itself
@@ -51,11 +53,12 @@ class App {
   private dropzone!: Dropzone;
   private panel!: Panel;
   private depthEstimator = new DepthEstimator();
-  // 3D model pictures show their point cloud here, turnable, instead of the picture engine
-  private cloudView: CloudView | null = null;
 
   public images: ProcessedImage[] = [];
   private sampleCache: Map<string, CachedSample> = new Map();
+  /** Whether the active picture was last sampled with the FACET filter on. */
+  private facetSampled = false;
+  /** The picture treatment (look id 44-49, 0 = none) the active picture was last sampled with. */
   // Each picture keeps its own settings. A picture with none yet gets the fresh defaults.
   private settingsByImage: Map<string, Params> = new Map();
   public activeIndex: number = 0;
@@ -86,6 +89,7 @@ class App {
 
     // 2. Initialize Frame overlay
     this.frame = new Frame('#frame-svg', '#frame-readout');
+    this.hud = new Hud(document.getElementById('hud') as HTMLCanvasElement);
     this.frame.setReadout(0, 0, 'INITIALIZING');
 
     // 3. Initialize Thumbs
@@ -110,6 +114,12 @@ class App {
       (newParams) => {
         this.params = newParams;
         this.engine.setParams(this.params);
+        // the FACET filter changes the picture's pixels, so the active picture is sampled again.
+        // The Panel mutates its params in place, so compare with the state the picture was last sampled with.
+        if (!!newParams.facetOn !== this.facetSampled) {
+          this.facetSampled = !!newParams.facetOn;
+          void this.resampleActive();
+        }
         saveToStorage(this.params);
         this.looks?.refresh();
       },
@@ -119,7 +129,7 @@ class App {
     );
 
     // 5a. LOOK tiles: one small drawing of the picture per look
-    this.looks = new LookPicker(() => this.engine.exportSnapshot(), () => this.params);
+    this.looks = new LookPicker(() => this.engine.exportSnapshot());
     this.looks.refresh(0);
     document.getElementById('undo-btn')?.addEventListener('click', () => this.undoStep());
     // Ctrl+Z steps back through the picture history (not while typing in a field)
@@ -133,6 +143,7 @@ class App {
 
     // 5b. Export box: images and video at fixed sizes, drawn on a second off-screen engine
     new ExportPanel(() => this.engine.exportSnapshot());
+    bindAbout();
     new MusicPanel(this.engine); // 5c. MUSIC: sound moves the particles
     const desk = desktopApi(); // 5d. Desktop app only: the WALLPAPER switch
     if (desk) {
@@ -208,29 +219,8 @@ class App {
       const r = wrap.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
         this.engine.resize(r.width, r.height);
-        this.cloudView?.resize(r.width, r.height);
       }
     }).observe(wrap);
-  }
-
-  /** A model picture shows its 3D cloud on its own canvas; a photo shows the picture engine. */
-  private showCloudFor(img: ProcessedImage): void {
-    const wrap = document.getElementById('stage-wrap');
-    const cloud = modelCloudFor(img);
-    if (!cloud) {
-      this.cloudView?.hide();
-      wrap?.classList.remove('is-cloud');
-      return;
-    }
-    if (!this.cloudView) {
-      const canvas = document.getElementById('cloud') as HTMLCanvasElement | null;
-      if (!canvas) return;
-      this.cloudView = new CloudView(canvas);
-      const r = wrap?.getBoundingClientRect();
-      if (r && r.width > 0 && r.height > 0) this.cloudView.resize(r.width, r.height);
-    }
-    this.cloudView.show(cloud);
-    wrap?.classList.add('is-cloud');
   }
 
   private loop(currentTime: number): void {
@@ -259,8 +249,27 @@ class App {
 
     // Update 3D simulation and render
     this.engine.update(dt, currentTime / 1000);
+    this.drawHud(currentTime);
 
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /** NODE MAP: the boxes and links layer, drawn over the stage from the picture and its original colours. */
+  private drawHud(now: number): void {
+    if (!this.params.hudOn && !this.params.outlineOn) { this.hud.hide(); return; }
+    const img = this.images[this.activeIndex];
+    const sample = this.engine.getPicture();
+    this.hud.draw({
+      params: this.params,
+      rect: this.engine.getPicRect(),
+      source: img?.canvas ?? null,
+      sourceSize: img ? [img.width, img.height] : [0, 0],
+      grid: sample?.grid ?? null,
+      key: img?.id ?? 'none',
+      morph: this.engine.getMorph(),
+      subjectFraction: sample?.subjectFraction ?? 0,
+      points: sample ? { buffer: sample.buffer, count: sample.count, aspect: sample.aspect } : null,
+    }, now);
   }
 
   private bindClip(): void {
@@ -475,7 +484,8 @@ class App {
 
   public async getSampleDataForImage(img: ProcessedImage): Promise<CachedSample> {
     // Keyed by the picture's content hash and the treatment: a duplicate reuses the depth work of its original
-    const key = img.hash;
+    const treatKey = '';   // particle finishes are shader-side: the sample does not change
+    const key = this.params.facetOn ? `${img.hash}|facet` : treatKey || img.hash;
     if (this.sampleCache.has(key)) {
       return this.sampleCache.get(key)!;
     }
@@ -484,13 +494,6 @@ class App {
     let depthArr: Float32Array | null = null;
     let dw = 0;
     let dh = 0;
-    // A picture rendered from a 3D model already has its depth: no estimate, no baked lookup
-    const modelDepth = modelDepthFor(img);
-    if (modelDepth) {
-      depthArr = modelDepth.depth;
-      dw = modelDepth.dw;
-      dh = modelDepth.dh;
-    }
     const baseName = img.name.replace(/\.[^.]+$/, '');
     if (!depthArr && baseName.startsWith('sample-')) {
       try {
@@ -558,7 +561,7 @@ class App {
     });
     let sampleData: LiteSample;
     try {
-      sampleData = sampleLite(img.canvas, depthArr, dw, dh, pointBudget());
+      sampleData = sampleLite(img.canvas, depthArr, dw, dh, pointBudget(), this.params.facetOn ? bakeFacet : undefined);
     } finally {
       this.setProgress(false);
     }
@@ -615,6 +618,13 @@ class App {
     }
   }
 
+  private async resampleActive(): Promise<void> {
+    const img = this.images[this.activeIndex];
+    if (!img) return;
+    const c = await this.getSampleDataForImage(img);
+    this.engine.loadSampleData(c.sampleData, c.sampleData);
+  }
+
   public async switchImage(index: number): Promise<void> {
     if (index < 0 || index >= this.images.length) return;
     const prevIdx = this.activeIndex;
@@ -630,7 +640,6 @@ class App {
     if (this.activeIndex !== index) return;
 
     this.engine.loadSampleData(currentCached.sampleData, nextCached.sampleData);
-    this.showCloudFor(nextImg);
     this.frame.setReadout(index + 1, this.images.length, '');
     this.thumbs.setActiveIndex(index);
     this.looks?.refresh();
@@ -804,7 +813,7 @@ class App {
     this.dropzone.showOverlay(false);
     for (const f of files) {
       if (this.images.length >= MAX_IMAGES) break;
-      const proc = isModelFile(f) ? await processModelFile(f, pointBudget()) : await processImageFile(f);
+      const proc = await processImageFile(f);
       this.images.push(proc);
     }
 
@@ -816,3 +825,5 @@ class App {
 window.addEventListener('DOMContentLoaded', () => {
   new App();
 });
+
+import './effectGallery';

@@ -30,7 +30,7 @@ describe('params', () => {
 });
 
 describe('finish passes (R2)', () => {
-  const flags = ['caOn', 'vignetteOn', 'paperOn', 'softOn', 'tentOn', 'streakOn', 'hdrOn', 'lutOn', 'blueGrainOn'] as const;
+  const flags = ['caOn', 'vignetteOn', 'paperOn', 'softOn', 'tentOn', 'streakOn', 'hdrOn', 'lutOn', 'blueGrainOn', 'dofOn', 'glitterOn', 'redLightOn'] as const;
   it('are off by default and after EFFECTS RESET', () => {
     flags.forEach((k) => {
       expect(defaults[k]).toBe(false);
@@ -38,6 +38,11 @@ describe('finish passes (R2)', () => {
     });
     expect(defaults.finish.mixMode).toBe(0);
     expect(defaults.finish.lutId).toBe(1);
+    expect(defaults.finish.blurMode).toBe(0);
+    expect(defaults.finish.glitterAmount).toBe(0.5);
+    expect(defaults.finish.duoSubject).toBe(0);
+    expect(defaults.finish.redAngle).toBe(300);
+    expect(withEffectsStart().finish.blurMode).toBe(0);
   });
 });
 

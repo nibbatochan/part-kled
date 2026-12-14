@@ -8,6 +8,9 @@ export interface AudioFeatures {
   high: number;
   level: number;  // overall loudness
   beat: boolean;  // true on the one frame a beat is found
+  drums: number;    // 0..1 hits (sudden, wide in frequency)
+  bassline: number; // 0..1 held low notes
+  melody: number;   // 0..1 held notes and voices
   active: boolean; // false once the sound has been silent for a while (the scene returns to its idle look)
   bands: Float32Array; // 32 log-spaced bands from 40 Hz to 16 kHz, 0..1, smoothed
   wave: Float32Array;  // the waveform in 32 columns, -1..1 (filled by AudioFeed)
@@ -16,7 +19,7 @@ export interface AudioFeatures {
 export const BAND_COUNT = 32;
 
 export const SILENT: AudioFeatures = {
-  bass: 0, mid: 0, high: 0, level: 0, beat: false, active: false,
+  bass: 0, mid: 0, high: 0, level: 0, beat: false, active: false, drums: 0, bassline: 0, melody: 0,
   bands: new Float32Array(BAND_COUNT), wave: new Float32Array(BAND_COUNT),
 };
 
@@ -53,7 +56,44 @@ function binRange(lo: number, hi: number, binHz: number, n: number): [number, nu
 
 const KEYS = ['bass', 'mid', 'high', 'level'] as const;
 
+const STEM_BINS = 384; // about 9 kHz at 48 kHz / 2048
+const SPAN = 9;        // frames (time) and bins (frequency) of each median
+const median = (v: Float32Array): number => v.sort()[v.length >> 1];
+
 export class FeatureExtractor {
+  private frames: Uint8Array[] = [];
+  private stems = { drums: 0, bassline: 0, melody: 0 };
+  private stemPeak = { drums: 0.02, bassline: 0.02, melody: 0.02 };
+  private timeWin = new Float32Array(SPAN);
+  private freqWin = new Float32Array(SPAN);
+
+  /** A held note stays in one bin over time; a drum hit covers many bins at once. A median each way tells them apart. */
+  private split(spec: Uint8Array, dt: number, binHz: number): void {
+    this.frames.push(spec.slice(0, STEM_BINS));
+    if (this.frames.length > SPAN) this.frames.shift();
+    const sum = { drums: 0, bassline: 0, melody: 0 };
+    const n = Math.min(STEM_BINS, spec.length);
+    const lowBin = Math.round(250 / binHz);
+    for (let i = 1; i < n; i++) {
+      for (let j = 0; j < SPAN; j++) {
+        this.timeWin[j] = this.frames[j]?.[i] ?? 0;
+        this.freqWin[j] = spec[Math.min(n - 1, Math.max(0, i + j - (SPAN >> 1)))];
+      }
+      const h = median(this.timeWin) ** 2;
+      const p = median(this.freqWin) ** 2;
+      const v = (spec[i] / 255) ** 2;
+      const share = p / (h + p + 1e-6);
+      sum.drums += v * share;
+      sum[i < lowBin ? 'bassline' : 'melody'] += v * (1 - share);
+    }
+    for (const k of ['drums', 'bassline', 'melody'] as const) {
+      const raw = sum[k] / n;
+      this.stemPeak[k] = Math.max(this.stemPeak[k] * Math.exp(-dt / 8), raw, 0.02);
+      const target = this.open ? Math.min(1, raw / this.stemPeak[k]) : 0;
+      this.stems[k] += (target - this.stems[k]) * (1 - Math.exp(-dt / (target > this.stems[k] ? 0.03 : 0.2)));
+    }
+  }
+
   private prev: Float32Array | null = null;
   private peak = { bass: 0.2, mid: 0.2, high: 0.2, level: 0.2 };
   private buckets: number[] = []; // quietest level of each 0.25 s, last 5 s: the noise floor
@@ -134,8 +174,10 @@ export class FeatureExtractor {
     const beat = this.open && flux > threshold && this.clock - this.lastBeat > MIN_BEAT_GAP;
     if (beat) this.lastBeat = this.clock;
 
+    this.split(spec, dt, binHz);
+
     return {
-      ...norm, beat, active: this.open || this.closedFor < IDLE_AFTER,
+      ...this.stems, ...norm, beat, active: this.open || this.closedFor < IDLE_AFTER,
       bands: Float32Array.from(bands), wave: new Float32Array(BAND_COUNT), // AudioFeed fills wave
     };
   }

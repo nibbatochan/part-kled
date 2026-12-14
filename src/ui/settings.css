@@ -1,0 +1,470 @@
+/* Settings panels: the bodies under the EFFECT / IMAGE / EMITTER / VIDEO tabs.
+   One scope (.console .panel-tab-body), loaded after panel.css, so the picture strip, the tab switcher,
+   the stage tools and the export dialog keep their own look.
+
+   Hierarchy, in order of weight:
+     section title   11px / 600, uppercase         --ink
+     group label     11px / 500 (a row's name)     --ink
+     control label   10.5px / 400 (a slider)       --ink-dim
+     value           10.5px tabular                --ink
+     caption         9.5px                         --ink-dim
+   Spacing steps: 2, 4, 8, 12. Every surface colour is an alpha of the existing --ink. */
+
+.console {
+  --s-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --s-fill: rgba(233, 236, 238, 0.07);   /* control wells: segmented track, buttons */
+  --s-fill-2: rgba(233, 236, 238, 0.17); /* chosen segment, slider track, switch off */
+  --s-hair: rgba(233, 236, 238, 0.1);    /* separators between groups */
+  --s-pad: 12px;
+  --s-label-col: minmax(84px, 34%);
+}
+
+/* ───────── Section card ───────── */
+.console .panel-tab-body .box {
+  padding-bottom: 0;
+}
+
+.console .panel-tab-body .box h2 {
+  height: 36px;
+  margin: 0;
+  padding: 0 var(--s-pad);
+  gap: 8px;
+  border-bottom: 1px solid var(--s-hair);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.console .panel-tab-body .box[data-collapse]:not(.is-open) h2 { border-bottom-color: transparent; }
+.console .panel-tab-body .box h2 i { font-size: 10px; font-weight: 400; }
+.console .panel-tab-body .box:not([data-collapse]) { padding-bottom: var(--s-pad); }
+.console .panel-tab-body .box:not([data-collapse]) h2 { margin-bottom: 8px; }
+
+.console .panel-tab-body .sec-body { padding: 4px 0 8px; }
+.console .panel-tab-body .fx-box .sec-body { zoom: 1; }
+.console .panel-tab-body .sec-head-btn { gap: 8px; }
+.console .panel-tab-body .sec-ico { flex: none; width: 12px; height: 12px; color: var(--ink-dim); }
+.console .panel-tab-body .sec-summary { font-size: 10px; letter-spacing: 0.02em; }
+
+/* Chevron: points right when closed, down when open */
+.console .panel-tab-body .sec-caret {
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 0 1px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 180ms var(--s-ease-out);
+}
+.console .panel-tab-body .box.is-open .sec-caret { transform: translateY(-1.5px) rotate(45deg); }
+
+.console .panel-tab-body .mini {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  transition: color var(--t) var(--ease), background-color var(--t) var(--ease);
+}
+.console .panel-tab-body .mini:active { background: var(--s-fill-2); }
+.console .panel-tab-body .top-word { padding: 4px 0; transition: color var(--t) var(--ease); }
+
+/* ───────── Rows and groups ───────── */
+.console .panel-tab-body .row {
+  grid-template-columns: var(--s-label-col) minmax(0, 1fr);
+  gap: 10px;
+  min-height: 32px;
+  padding: 2px var(--s-pad);
+}
+.console .panel-tab-body .row-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+/* A row that only names what follows is a caption */
+.console .panel-tab-body .row:has(> .row-label:only-child) { min-height: 24px; padding-top: 6px; }
+.console .panel-tab-body .row > .row-label:only-child {
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+}
+
+/* A group: one named row and the sliders that belong to it (built in controls.ts) */
+.console .panel-tab-body .set-group { padding: 4px 0; }
+.console .panel-tab-body .set-group + .set-group {
+  background: linear-gradient(var(--s-hair), var(--s-hair)) var(--s-pad) 0 / calc(100% - var(--s-pad) * 2) 1px no-repeat;
+}
+.console .panel-tab-body .set-group > :not(.row) { transition: opacity 160ms ease; }
+.console .panel-tab-body .set-group[data-off] > :not(.row) { opacity: 0.38; }
+
+/* ───────── Sliders: one per line, label | track | value ───────── */
+.console .panel-tab-body .pair,
+.console .panel-tab-body .pair.single {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 var(--s-pad);
+}
+.console .panel-tab-body .slider-group {
+  display: grid;
+  grid-template-columns: var(--s-label-col) minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 0 10px;
+  min-height: 28px;
+  padding: 0;
+}
+.console .panel-tab-body :not(.pair) > .slider-group { padding: 0 var(--s-pad); }
+.console .panel-tab-body .slider-group > label,
+.console .panel-tab-body .slider-group > span {
+  grid-column: 1;
+  grid-row: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-stretch: 87.5%;
+  letter-spacing: 0.02em;
+  color: var(--ink-dim);
+  transition: color var(--t) var(--ease);
+}
+.console .panel-tab-body .slider-group input[type='range'] { grid-column: 2; grid-row: 1; }
+.console .panel-tab-body .slider-group > output,
+.console .panel-tab-body .slider-group > input.slider-val {
+  grid-column: 3;
+  grid-row: 1;
+  width: 100%;
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+.console .panel-tab-body .slider-group > output {
+  margin-right: -4px;
+  padding: 2px 4px;
+  transition: background-color var(--t) var(--ease);
+}
+.console .panel-tab-body .slider-val {
+  height: 20px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: var(--s-fill);
+}
+.console .panel-tab-body .slider-val:focus { border-color: var(--line-strong); }
+
+/* Slider: a thin track, filled up to a small bar handle.
+   --a and --b are the filled span as fractions of the range, written by paintSlider() in controls.ts. */
+.console .panel-tab-body input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  outline: none;
+  cursor: pointer;
+  /* ticks at 0, 25, 50, 75 and 100 percent of the travel */
+  --tick: linear-gradient(var(--ink-faint), var(--ink-faint));
+  background:
+    var(--tick) 3px 100% / 1px 3px no-repeat,
+    var(--tick) calc(3px + (100% - 6px) * 0.25) 100% / 1px 3px no-repeat,
+    var(--tick) calc(3px + (100% - 6px) * 0.5) 100% / 1px 3px no-repeat,
+    var(--tick) calc(3px + (100% - 6px) * 0.75) 100% / 1px 3px no-repeat,
+    var(--tick) calc(3px + (100% - 6px) * 1) 100% / 1px 3px no-repeat;
+  --a: 0;
+  --b: 0.5;
+  --x0: calc(3px + (100% - 6px) * var(--a));
+  --x1: calc(3px + (100% - 6px) * var(--b));
+  --track: linear-gradient(to right, var(--s-fill-2) var(--x0), rgba(233, 236, 238, 0.7) var(--x0), rgba(233, 236, 238, 0.7) var(--x1), var(--s-fill-2) var(--x1));
+}
+.console .panel-tab-body input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--track);
+}
+.console .panel-tab-body input[type='range']::-moz-range-track {
+  height: 2px;
+  background: var(--track);
+}
+.console .panel-tab-body input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 4.2px;
+  height: 9.8px;
+  margin-top: -3.9px;
+  border: 0;
+  background: linear-gradient(var(--bg), var(--bg)) center / 2px 6px no-repeat, #9ea2a5;
+  transition: background-color 120ms ease;
+}
+.console .panel-tab-body input[type='range']::-moz-range-thumb {
+  width: 4.2px;
+  height: 9.8px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--bg), var(--bg)) center / 2px 6px no-repeat, #9ea2a5;
+}
+.console .panel-tab-body input[type='range']:active::-webkit-slider-thumb { background: linear-gradient(var(--bg), var(--bg)) center / 2px 6px no-repeat, var(--ink); }
+.console .panel-tab-body input[type='range']:active::-moz-range-thumb { background: linear-gradient(var(--bg), var(--bg)) center / 2px 6px no-repeat, var(--ink); }
+.console .panel-tab-body input[type='range']:focus-visible::-webkit-slider-thumb { background: linear-gradient(var(--bg), var(--bg)) center / 2px 6px no-repeat, var(--ink); }
+.console .panel-tab-body input[type='range']:disabled { cursor: not-allowed; }
+
+/* ───────── Choices: every swapper is a row of outlined boxes; the chosen one is lit ───────── */
+.console .panel-tab-body .seg { gap: 4px; min-width: 0; }
+.console .panel-tab-body .slider-group > .seg,
+.console .panel-tab-body .slider-group > .scroll-wrap { grid-column: 2 / -1; }
+/* A set too long for its row scrolls sideways with an arrow at each end; a short set fills the row */
+.console .panel-tab-body .scroll-row > .mode-btn { flex: 1 0 auto !important; }
+
+.console .panel-tab-body .mode-btn:not(.style-grid .mode-btn) {
+  flex: 1 1 auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  background: none;
+  box-shadow: none;
+  color: var(--ink-dim);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms var(--s-ease-out);
+}
+.console .panel-tab-body .mode-btn:not(.style-grid .mode-btn):active {
+  transform: scale(0.97);
+  background: var(--s-fill-2);
+}
+.console .panel-tab-body .mode-btn:not(.style-grid .mode-btn).active {
+  border-color: var(--ink-dim);
+  background: var(--s-fill);
+  color: var(--ink);
+  font-weight: 500;
+}
+.console .panel-tab-body .seg-wrap .mode-btn:not(.style-grid .mode-btn) { flex: 1 1 auto; }
+
+/* A switch that shares its row with choices: the switch sits at the end */
+.console .panel-tab-body .seg:has(.toggle-btn) { justify-content: flex-end; align-items: center; gap: 6px; }
+.console .panel-tab-body .seg:has(.toggle-btn) .toggle-btn[data-toggle] { order: 2; }
+
+/* Rows that scroll sideways (ScrollRow.ts) */
+.console .panel-tab-body .scroll-arrow {
+  width: 20px;
+  height: 24px;
+  border: 1px solid var(--line);
+  background: none;
+  transition: color var(--t) var(--ease), border-color var(--t) var(--ease), background-color var(--t) var(--ease);
+}
+.console .panel-tab-body .scroll-arrow:active { background: var(--s-fill-2); }
+
+/* ───────── Switch: a square box; off holds a small dot, on fills the square ───────── */
+.console .panel-tab-body .toggle-btn[data-toggle] {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: none;
+  color: transparent;
+  font-size: 0;
+  transform: none;
+  transition: border-color 140ms ease;
+}
+.console .panel-tab-body .toggle-btn[data-toggle]::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  background: var(--ink-dim);
+  transform: scale(0.25);
+  transition: transform 160ms var(--s-ease-out), background-color 160ms ease;
+}
+.console .panel-tab-body .toggle-btn[data-toggle]::after { content: none; }
+.console .panel-tab-body .toggle-btn[data-toggle]:active { transform: none; background: none; }
+.console .panel-tab-body .toggle-btn[data-toggle]:active::before { transform: scale(0.5); }
+.console .panel-tab-body .toggle-btn[data-toggle].active { border-color: var(--ink-dim); }
+.console .panel-tab-body .toggle-btn[data-toggle].active::before { transform: scale(1); background: var(--ink); }
+.console .panel-tab-body .toggle-btn[data-toggle].active:active::before { transform: scale(0.8); }
+
+/* ───────── Push buttons (VIDEO) ───────── */
+.console .panel-tab-body .toggle-btn:not([data-toggle]),
+.console .panel-tab-body .cmd {
+  height: 28px;
+  border: 1px solid var(--line);
+  background: none;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms var(--s-ease-out);
+}
+.console .panel-tab-body .toggle-btn:not([data-toggle]):active,
+.console .panel-tab-body .cmd:active { transform: scale(0.97); background: var(--s-fill-2); }
+.console .panel-tab-body .toggle-btn:not([data-toggle]).active { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.console .panel-tab-body .btn-row { gap: 6px; padding: 0 var(--s-pad); }
+.console .panel-tab-body .clip-steps { margin: 0 var(--s-pad) 8px; font-size: 9.5px; letter-spacing: 0.04em; }
+.console .panel-tab-body .clip-time-row { padding: 8px var(--s-pad) 0; }
+.console .panel-tab-body .clip-scrub { width: calc(100% - var(--s-pad) * 2); margin: 4px var(--s-pad) 8px; }
+.console .panel-tab-body .clip-readout { padding: 8px var(--s-pad) 0; font-size: 9.5px; letter-spacing: 0.04em; }
+.console .panel-tab-body .clip-len { font-size: 10px; font-weight: 400; letter-spacing: 0.02em; }
+
+/* ───────── EFFECTS: look types, look tiles, per-look settings ───────── */
+.console .panel-tab-body .ecat-panel { margin-left: 0; border-left: 0; }
+.console .panel-tab-body .ecat-panel > .scroll-wrap { margin: 4px var(--s-pad) 8px; }
+.console .panel-tab-body .look-dots.sub { margin: 0; gap: 4px; }
+.console .panel-tab-body .look-dots.sub .look-dot {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.console .panel-tab-body .look-dots.sub .look-dot.active {
+  border-color: var(--ink-dim);
+  background: var(--s-fill);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.console .panel-tab-body .style-grid { gap: 6px; padding: 0 var(--s-pad) 8px; }
+.console .panel-tab-body .look-cat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.console .panel-tab-body .style-grid .mode-btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .panel-tab-body .style-grid .mode-btn {
+  padding: 3px 3px 5px;
+  border-color: var(--line);
+  background: none;
+  box-shadow: none;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms var(--s-ease-out);
+}
+.console .panel-tab-body .style-grid .mode-btn:active { transform: scale(0.97); }
+.console .panel-tab-body .style-grid .mode-btn.active { border-color: var(--ink-dim); background: var(--s-fill); color: var(--ink); }
+.console .panel-tab-body .style-grid .look-thumb { border: 0; }
+
+/* STACK: glow kinds are text tiles, three across */
+.console .panel-tab-body #glow-grid { padding-top: 8px; }
+
+.console .panel-tab-body .credit { padding: 8px var(--s-pad) 0; line-height: 1.5; letter-spacing: 0.02em; }
+
+/* ───────── EMITTER, MUSIC, pads ───────── */
+.console .panel-tab-body .emit-cap { margin: 6px var(--s-pad) 4px; font-size: 9.5px; letter-spacing: 0.1em; }
+.console .panel-tab-body .emit-grid {
+  gap: 8px 12px;
+  margin: 0 var(--s-pad) 8px;
+  padding: 10px;
+  border: 0;
+  background: var(--s-fill);
+}
+.console .panel-tab-body .emit-cell span { font-size: 9px; font-stretch: 87.5%; letter-spacing: 0.02em; }
+.console .panel-tab-body .mu-status { padding: 0 var(--s-pad) 4px; font-size: 9.5px; letter-spacing: 0.04em; }
+.console .panel-tab-body .mu-meter { padding: 8px var(--s-pad) 4px; }
+.console .panel-tab-body .xy-pad { margin: 6px var(--s-pad) 4px; }
+
+/* ───────── States shared by every control ───────── */
+.console .panel-tab-body :is(button, output, input[type='number']):focus-visible {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .console .panel-tab-body .mini:hover { background: var(--s-fill); }
+  .console .panel-tab-body .mode-btn:not(.active):hover,
+  .console .panel-tab-body .look-dots.sub .look-dot:not(.active):hover,
+  .console .panel-tab-body .scroll-arrow:not(:disabled):hover,
+  .console .panel-tab-body .toggle-btn:not([data-toggle]):not(.active):hover { border-color: var(--line-strong); }
+  .console .panel-tab-body input[type='range']:hover::-webkit-slider-thumb { background: linear-gradient(var(--bg), var(--bg)) center / 2px 6px no-repeat, var(--ink); }
+  .console .panel-tab-body .toggle-btn[data-toggle]:hover { border-color: var(--ink-dim); }
+  .console .panel-tab-body .slider-group:hover > label,
+  .console .panel-tab-body .slider-group:hover > span { color: var(--ink); }
+  .console .panel-tab-body .slider-group > output:hover { background: var(--s-fill); }
+  .console .panel-tab-body .mode-btn:hover,
+  .console .panel-tab-body .look-dots.sub .look-dot:hover,
+  .console .panel-tab-body .scroll-arrow:hover,
+  .console .panel-tab-body .toggle-btn:not([data-toggle]):hover { color: var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .console .panel-tab-body *,
+  .console .panel-tab-body *::before { transition-property: background-color, color, opacity, border-color !important; }
+  .console .panel-tab-body :is(.mode-btn, .cmd, .toggle-btn:not([data-toggle])):active { transform: none; }
+}
+@media (prefers-contrast: more) {
+  .console {
+    --s-fill: rgba(233, 236, 238, 0.14);
+    --s-fill-2: rgba(233, 236, 238, 0.34);
+    --s-hair: rgba(233, 236, 238, 0.4);
+  }
+}
+
+.console .mu-player { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 12px; }
+.console .mu-player[hidden] { display: none; }
+.console .mu-player input[type='range'] { flex: 1 1 100px; min-width: 0; }
+
+.console .pick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px 12px; }
+.console .pick-grid.one { grid-template-columns: 1fr; }
+.console .two-up { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 4px 12px 8px; }
+.console .panel-tab-body .two-up .slider-group { display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'l o' 'r r'; gap: 2px 6px; padding: 0; margin: 0; }
+.console .panel-tab-body .two-up .slider-group label { grid-area: l; }
+.console .panel-tab-body .two-up .slider-group output { grid-area: o; }
+.console .panel-tab-body .two-up .slider-group input[type='range'] { grid-area: r; width: 100%; min-width: 0; }
+.eq-src { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
+.eq-side { position: absolute; pointer-events: none; z-index: 2; }
+.eq-side[hidden] { display: none; }
+
+
+.console .sv-area { position: relative; height: 130px; margin: 8px 12px; border: 1px solid var(--line-strong); cursor: crosshair; touch-action: none;
+  background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, var(--hue)); }
+.console .sv-area i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; pointer-events: none; }
+.console input[type='range'].hue-bar { display: block; width: calc(100% - 24px); height: 12px; margin: 0 12px 4px; -webkit-appearance: none; appearance: none; border: 1px solid var(--line-strong);
+  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.console input[type='range'].hue-bar::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 16px; background: #fff; border: 1px solid #000; border-radius: 0; }
+.console .pick-grid.two { grid-template-columns: 1fr 1fr; }
+.console .bg-thumb { display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
+.console .bg-thumb[hidden] { display: none; }
+.console .bg-thumb img { width: 72px; height: 48px; object-fit: cover; border: 1px solid var(--line-strong); }
+.console .bg-thumb button#bg-remove { flex: 0 0 24px; width: 24px; min-width: 0; height: 24px; padding: 0; }
+
+/* Header: the two get-the-app buttons, mobile and Windows (look only). */
+.get-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; padding: 0; }
+.get-btn { position: relative; overflow: visible; }
+.get-btn::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; padding: 5px 8px; white-space: nowrap; background: var(--panel); border: 1px solid var(--line-strong); color: var(--ink); pointer-events: none; opacity: 0; }
+.get-btn:hover::after, .get-btn:focus-visible::after { opacity: 1; }
+.console .panel-tab-body .set-group + .set-group:has(#scan-modes), .console .panel-tab-body .set-group + .set-group:has(#scan-levels) { background: none; }
+/* Two sliders per line: name and value above the track. A lone slider (.pair.single) keeps the full line. */
+.console .panel-tab-body .pair:not(.single) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 14px; }
+.console .panel-tab-body .pair:not(.single) > :not(.slider-group) { grid-column: 1 / -1; }
+.console .panel-tab-body .pair:not(.single) > .slider-group { grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-content: start; }
+.console .panel-tab-body .pair:not(.single) > .slider-group > label,
+.console .panel-tab-body .pair:not(.single) > .slider-group > span { grid-area: 1 / 1; }
+.console .panel-tab-body .pair:not(.single) > .slider-group > output,
+.console .panel-tab-body .pair:not(.single) > .slider-group > input.slider-val { grid-area: 1 / 2; width: 44px; margin: 0; }
+.console .panel-tab-body .pair:not(.single) > .slider-group > input[type='range'] { grid-area: 2 / 1 / 3 / -1; min-width: 0; }
+/* A scrolling row shows a transparent-to-dark gradient on the side that still holds more */
+.console .scroll-wrap { position: relative; }
+.console .scroll-wrap::before, .console .scroll-wrap::after { content: ""; position: absolute; top: 50%; height: 24px; margin-top: -12px; width: 36px; pointer-events: none; z-index: 1; display: none; }
+.console .scroll-wrap::before { left: 24px; background: linear-gradient(to left, transparent, rgba(5, 6, 7, 0.95)); }
+.console .scroll-wrap::after { right: 24px; background: linear-gradient(to right, transparent, rgba(5, 6, 7, 0.95)); }
+.console .scroll-wrap:has(> .scroll-arrow:first-child:not(:disabled):not([hidden]))::before { display: block; }
+.console .scroll-wrap:has(> .scroll-arrow:last-child:not(:disabled):not([hidden]))::after { display: block; }
+/* Section arrows in the green mark colour */
+.sec-caret, .console .panel-tab-body .sec-caret { color: var(--mark); }
+/* Header name: two lines that together are as tall as the 32px buttons beside them */
+.con-title .app-title { font-size: 14.4px; line-height: 15px; white-space: nowrap; }
+.con-title .app-title::before { width: 9.6px; height: 9.6px; }
+.con-title .meta { font-size: 8px; line-height: 10px; white-space: nowrap; }
+.con-head .con-title { gap: 2px; height: 32px; }
+/* The dot switch, for the on/off buttons outside the generic console rows (TILT, FLOAT, GRID) */
+button.dot-switch:is(#_, .dot-switch) { position: relative; flex: none; width: 18px; min-width: 0; height: 18px; padding: 0; border: 1px solid var(--line-strong); border-radius: 0; background: none; color: transparent; font-size: 0; cursor: pointer; }
+button.dot-switch:is(#_, .dot-switch)::before { content: ''; position: absolute; left: 4px; top: 4px; width: 8px; height: 8px; background: var(--ink-dim); transform: scale(0.25); transition: transform 160ms, background-color 160ms; }
+button.dot-switch:is(#_, .dot-switch)::after { content: none; }
+button.dot-switch:is(#_, .dot-switch).active { border-color: var(--ink-dim); background: none; }
+button.dot-switch:is(#_, .dot-switch).active::before { transform: scale(1); background: var(--ink); }
+.console .panel-tab-body .seg:has(> #bg-grid) { justify-content: flex-end; }
+.console .panel-tab-body .seg:has(> #glow-switch) { justify-content: flex-end; }
+/* The OFF switch of a set of choices */
+.console .panel-tab-body button[hidden] { display: none !important; }
+.console .panel-tab-body .scroll-wrap > .dot-switch, .console .panel-tab-body .seg > .dot-switch { margin-left: 4px; align-self: center; flex: none !important; }
+.console .panel-tab-body .row > .dot-switch { justify-self: end; grid-column: 2; }
+/* A row of choices alone on its line takes the whole line */
+.console .panel-tab-body .row > .scroll-wrap:only-child, .console .panel-tab-body .row > .seg:only-child { grid-column: 1 / -1; }
+.console .panel-tab-body .colour-chip { width: 36px; height: 18px; padding: 0; border: 1px solid var(--line-strong); cursor: pointer; flex: none; }
+.console .pick-pop .pick-ok { display: block; width: calc(100% - 24px); margin: 4px 12px 8px; height: 24px; }
+.console .pick-pop[hidden] { display: none; }
+.get-btn[hidden] { display: none; }

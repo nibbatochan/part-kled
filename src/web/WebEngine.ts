@@ -33,7 +33,6 @@ export function toLiteParams(p: Params): Partial<LiteParams> {
     depth: p.depth,
     pan: p.panMode ? p.panAmount : 0,
     floatOn: p.floatOn,
-    threeD: p.threeD,
     randomness: p.randomness,
     trailSize: p.trailSize,
     trailAngle: p.trailAngle,
@@ -69,10 +68,6 @@ export function toLiteParams(p: Params): Partial<LiteParams> {
     redmetRim: p.redmet.rim,
     redmetBevel: p.redmet.bevel,
     chroma2On: p.chroma2On,
-    vbrntFingOn: p.vbrntFingOn,
-    vbrntFingPattern: p.vbrntFing.pattern,
-    vbrntFingColor: p.vbrntFing.color,
-    vbrntFingInk: p.vbrntFing.ink,
     chroma2Rim: p.chroma2.rim,
     chroma2Spectrum: p.chroma2.spectrum,
     chroma2Bevel: p.chroma2.bevel,
@@ -89,6 +84,7 @@ export function toLiteParams(p: Params): Partial<LiteParams> {
     cabrDisp: p.cabr.disp,
     cabrGloss: p.cabr.gloss,
     cabrRim: p.cabr.rim,
+    ...finishValues(p),
     convulsionsOn: p.convulsionsOn,
     convulsionsLine: p.convulsions.line,
     convulsionsHatch: p.convulsions.hatch,
@@ -138,7 +134,7 @@ export function toLiteParams(p: Params): Partial<LiteParams> {
     ink: hexToRgb(lookTone(p).ink),
     paper: hexToRgb(lookTone(p).paper),
     track: p.track,
-    trackOld: p.trackStyle === 'old',
+    hover: ['soft', 'old', 'swirl', 'pull', 'ripple', 'scatter'].indexOf(p.trackStyle),
     // BURST scan style: the click shock, its strength set by the scanner level (3 = studio strength)
     burst: bursting ? p.scanLevel / 3 : 0,
     trails: p.trails, // the TRAILS switch; trails are also off when the trail amount is 0
@@ -160,7 +156,7 @@ export function toLiteParams(p: Params): Partial<LiteParams> {
     motionAmount: p.motionAmount,
     motionSpeed: p.motionSpeed,
     glow: {
-      bloomOn: p.bloomOn,
+      bloomOn: p.bloomOn || p.tentOn, // the BLOOM switch of FINISH is the soft glow
       haloOn: p.haloOn,
       glowPat: p.glow.glowPat,
       glowPatAmt: p.glow.glowPatAmt,
@@ -216,17 +212,82 @@ export function toLiteParams(p: Params): Partial<LiteParams> {
       paperOn: p.paperOn,
       paperAmount: p.finish.paperAmount,
       paperTint: hexToRgb(p.finish.paperTint),
+      duoSubject: p.finish.duoSubject ?? 0,
       softOn: p.softOn,
       softAmount: p.finish.softAmount,
       tentOn: p.tentOn,
       streakOn: p.streakOn,
       streakAmount: p.finish.streakAmount,
       streakLength: p.finish.streakLength,
+      streakAngle: p.finish.streakAngle ?? 0,
+      streakRandom: p.finish.streakRandom ?? 0,
+      redColour: hexToRgb(p.finish.redColour ?? '#ed0d12'),
       hdrOn: p.hdrOn,
       lutOn: p.lutOn,
       lutId: p.finish.lutId,
       lutAmount: p.finish.lutAmount,
       blueGrain: p.blueGrainOn,
+      blurMode: p.finish.blurMode,
+      blurAmount: p.finish.blurAmount,
+      blurAngle: p.finish.blurAngle,
+      tiltY: p.finish.tiltY,
+      tiltBand: p.finish.tiltBand,
+      dofOn: p.dofOn,
+      dofFocus: p.finish.dofFocus,
+      dofAmount: p.finish.dofAmount,
+      glitterOn: p.glitterOn,
+      glitterAmount: p.finish.glitterAmount,
+      glitterDensity: p.finish.glitterDensity,
+      redLightOn: p.redLightOn,
+      redAngle: p.finish.redAngle,
+      redAmount: p.finish.redAmount,
+      redSize: p.finish.redSize,
+      redShadow: p.finish.redShadow,
+      redGrey: p.finish.redGrey,
+      contourAmount: p.finish.contourAmount ?? 0,
+      contourScale: p.finish.contourScale ?? 0.55,
+      contourWarp: p.finish.contourWarp ?? 0.6,
+      contourThick: p.finish.contourThick ?? 0.35,
+      contourLevels: p.finish.contourLevels ?? 10,
+      lhAmount: p.finish.lhAmount ?? 0,
+      lhPitch: p.finish.lhPitch ?? 0.65,
+      lhHair: p.finish.lhHair ?? 0.06,
+      lhGrain: p.finish.lhGrain ?? 0.5,
+      lhTone: p.finish.lhTone ?? 2,
+      lhPaper: hexToRgb(p.finish.lhPaper ?? '#d3e26d'),
+      lhInk: hexToRgb(p.finish.lhInk ?? '#16180f'),
+      cbAmount: p.finish.cbAmount ?? 0,
+      meltAmount: p.finish.meltAmount ?? 0,
+      meltFront: p.finish.meltFront ?? 0.55,
+      meltSoft: p.finish.meltSoft ?? 0.5,
+      meltSize: p.finish.meltSize ?? 0.5,
+      meltSweep: p.finish.meltSweep ?? 0,
+      limeAmount: p.finish.limeAmount ?? 0,
+      meltTones: p.finish.meltTones ?? 0,
+      meltDetail: p.finish.meltDetail ?? 0.4,
+      meltField: p.finish.meltField ?? 0,
+      cbCells: p.finish.cbCells ?? 1,
+      cbBlocks: p.finish.cbBlocks ?? 1,
+      cbGrain: p.finish.cbGrain ?? 0.6,
+      cbPaper: hexToRgb(p.finish.cbPaper ?? '#e6e4de'),
+      cbDetail: p.finish.cbDetail ?? 0.35,
+      cbLight: p.finish.cbLight ?? 0.5,
+      cbEdge: p.finish.cbEdge ?? 0.8,
+      cbHue: p.finish.cbHue ?? 0.85,
+      cbRound: p.finish.cbRound ?? 0,
+      vnAmount: p.finish.vnAmount ?? 0,
+      vnScale: p.finish.vnScale ?? 0.5,
+      vnReach: p.finish.vnReach ?? 0.5,
+      vnTone: p.finish.vnTone ?? 2,
+      vnField: hexToRgb(p.finish.vnField ?? '#9ecbff'),
+      vnVein: hexToRgb(p.finish.vnVein ?? '#ff1a00'),
+      gsAmount: p.finish.gsAmount ?? 0,
+      gsCells: p.finish.gsCells ?? 0.5,
+      gsDensity: p.finish.gsDensity ?? 0.75,
+      gsDetail: p.finish.gsDetail ?? 0.5,
+      gsGlow: p.finish.gsGlow ?? 0.5,
+      gsSpread: p.finish.gsSpread ?? 0.4,
+      gsColour: hexToRgb(p.finish.gsColour ?? '#ffffff'),
     },
   };
 }
@@ -250,43 +311,28 @@ export class WebEngine {
     this.lite = new LiteEngine(canvas, { maxDpr: 1.5 });
     this.lite.setLayout({ fit: 'contain', zoom: 0.72 }); // same picture size as the studio
     this.setPictureZoom(0.72, 1);
-
-    // 3D: drag to turn in any direction, wheel to move through, double-click to reset
-    canvas.addEventListener('pointerdown', (e) => {
-      if (!this.threeD) return;
-      this.drag = { x: e.clientX, y: e.clientY };
-      this.lite.dragStart();
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!this.drag) return;
-      this.lite.dragMove(e.clientX - this.drag.x, e.clientY - this.drag.y);
-      this.drag = { x: e.clientX, y: e.clientY };
-    });
-    window.addEventListener('pointerup', () => {
-      this.drag = null;
-      this.lite.dragEnd();
-    });
-    canvas.addEventListener('wheel', (e) => {
-      if (!this.threeD) return;
-      e.preventDefault();
-      this.lite.wheelMove(e.deltaY);
-    }, { passive: false });
-    canvas.addEventListener('dblclick', () => this.lite.resetOrbit());
   }
 
-  private threeD = false;
-  private drag: { x: number; y: number } | null = null;
-  private audioSettings: { amount: number; look: number; eq: number; eqSize: number } = { amount: 0.7, look: 0, eq: 0, eqSize: 1.8 };
+  private audioSettings = { amount: 0.7, look: 0, eq: 0, colour: 0, height: 0.25, gain: 0.5, space: 0.3, smooth: 0.4, eqSize: 1.8, opacity: 1 };
 
   setParams(p: Params): void {
-    this.threeD = p.threeD;
-    this.audioSettings = { amount: p.audioAmount, look: p.musicLook, eq: p.eqStyle, eqSize: p.eqSize };
+    this.audioSettings = { amount: p.audioAmount, look: p.musicLook, eq: p.eqStyle, colour: p.eqColour, height: p.eqHeight, gain: p.eqGain, space: p.eqSpace, smooth: p.eqSmooth, eqSize: p.eqSize, opacity: p.eqOpacity };
     this.lite.setParams(toLiteParams(p));
   }
 
   /** MUSIC controls of the sidebar (how strongly, the look and the equalizer). The music panel reads them every frame. */
-  getAudioSettings(): { amount: number; look: number; eq: number; eqSize: number } {
+  getAudioSettings() {
     return this.audioSettings;
+  }
+
+  /** How far a picture change has got, 0 when none is running. */
+  getMorph(): number {
+    return this.lite.getMorph();
+  }
+
+  /** The picture's place on the stage, css px. */
+  getPicRect(): { x: number; y: number; w: number; h: number } | null {
+    return this.lite.getPicRectCss();
   }
 
   /** The picture on screen (for its colours, the equalizer palette). */
@@ -295,8 +341,8 @@ export class WebEngine {
   }
 
   /** EQUALIZER particles: on or off, dot size, 12 column levels, the picture's colours. */
-  setEqualizer(style: number, levels: Float32Array, wave: Float32Array, cols: [number, number, number][], size: number): void {
-    this.lite.setEqualizer(style, levels, wave, cols, size * this.dotScale);
+  setEqualizer(style: number, levels: Float32Array, wave: Float32Array, cols: [number, number, number][], size: number, opacity = 1): void {
+    this.lite.setEqualizer(style, levels, wave, cols, size * this.dotScale, opacity);
   }
 
   /** Picture size and equalizer dot size. The desktop wallpaper uses a smaller picture (the screen is larger). */
@@ -397,4 +443,17 @@ export class WebEngine {
   dispose(): void {
     this.lite.dispose();
   }
+}
+
+/** Maps the PARTICLE FINISH sliders (params.treatSet) to the four + four numbers the shader reads. */
+export function finishValues(p: Params): { fin: number; finA: number[]; finB: number[] } {
+  const t = p.treatSet, z = [0, 0, 0, 0];
+  const id = p.treat || 0;
+  if (id === 46) return { fin: id, finA: [t.neGlow, t.neDetail, t.neWidth, t.neHueA / 360], finB: [t.neHueB / 360, 0, 0, 0] };
+  if (id === 47) return { fin: id, finA: [t.stDensity, t.stSize, t.stContrast, t.stWarmth], finB: z };
+  if (id === 48) return { fin: id, finA: [t.glStrength, t.glFrost, t.glHue / 360, t.glRim], finB: z };
+  if (id === 49) return { fin: id, finA: [t.crFacets, t.crBevel, t.crHue / 360, t.crContrast], finB: z };
+  if (id === 50) return { fin: id, finA: [t.cxLength, t.cxLines, t.cxAber, t.cxHue / 360], finB: [t.cxBloom, t.cxGlow, t.cxDark, 0] };
+  if (id === 51) return { fin: id, finA: [t.lsWave, t.lsStreaks, t.lsGrain, t.lsAmount], finB: [t.lsGlow, t.lsHue, t.lsSoft, 0] };
+  return { fin: 0, finA: z, finB: z };
 }

@@ -34,7 +34,7 @@ uniform vec2 uSway;       // idle camera sway, not affected by PAN
 uniform vec2 uPtr;        // pointer in world units
 uniform float uPtrOn;     // TRACK on and the cursor is over the stage
 uniform vec2 uPtrVel;     // pointer velocity, world units per second (clamped on the CPU)
-uniform float uTrackOld;  // 1 = OLD track (repel + follow the motion), 0 = SOFT track (gentle push)
+uniform float uHover;     // 0 gentle push, 1 strong push + follow, 2 swirl, 3 pull, 4 ripple, 5 scatter
 uniform vec4 uBurst;      // click burst: x, y (world), age (s), amplitude (0 when done)
 uniform float uCover;     // expected dots per pixel over the subject
 uniform float uPointPx;
@@ -97,10 +97,6 @@ uniform float uC2On;        // CHROMA 2 filter on the dots: 1 on, 0 off
 uniform float uC2Rim;       // CHROMA 2: 0..1 white edge light
 uniform float uC2Spec;      // CHROMA 2: 0..1 how strongly the blue, orange and red colour the slab
 uniform float uC2Bevel;     // CHROMA 2: 0..1 how far the slopes tilt the surface
-uniform float uVbrntFingOn;
-uniform float uVbrntFingPattern;
-uniform float uVbrntFingColor;
-uniform float uVbrntFingInk;
 uniform float uConv;        // CONVULSIONS filter on the dots: 1 on, 0 off
 uniform float uCvLine;      // CONVULSIONS: 0..1 weight of the contour lines
 uniform float uCvHatch;     // CONVULSIONS: 0..1 strength of the hatch strokes
@@ -152,6 +148,9 @@ uniform float uCabr;          // C-ABR filter on the dots: 1 on, 0 off
 uniform float uCabrDisp;      // C-ABR: 0..1 chromatic aberration dispersion strength
 uniform float uCabrGloss;     // C-ABR: 0..1 obsidian specular crest gloss
 uniform float uCabrRim;       // C-ABR: 0..1 spectral Fresnel edge rim light
+uniform float uFin;            // PARTICLE FINISH on the dots: 0 off, else 46..50 (see finDispatch)
+uniform vec4 uFinA;            // finish sliders A
+uniform vec4 uFinB;            // finish sliders B
 uniform sampler2D uAtlas;     // glyph atlas (see glyphs.ts): row 3 holds the letters of the SHAKE-MASK word
 uniform float uGridA;      // 1 while drawing the resting cells of a cell look (no shimmer, so cells stay edge to edge)
 // MUSIC looks: the sound moves the particles themselves (0 = off, 1 EQUALIZER, 2 LISTEN, 3 BLOOM, 4 RIPPLE)
@@ -295,12 +294,21 @@ vec2 place(uint id, vec3 home, float light, float sOff, float shareMul, out floa
   vec2 dq = pos - uPtr;
   float dl = length(dq);
   vec2 away = dq / max(dl, 1e-4);
-  if (uTrackOld > 0.5) {
-    float fall = uPtrOn * exp(-(dl * dl) / 0.0625);
-    pos += away * fall * 0.06 + clamp(uPtrVel, -2.0, 2.0) * fall * 0.05;
-  } else {
+  if (uHover < 0.5) {
     float f = uPtrOn * smoothstep(0.14, 0.0, dl);
     pos += away * f * f * 0.03;
+  } else if (uHover < 1.5) {
+    float fall = uPtrOn * exp(-(dl * dl) / 0.0625);
+    pos += away * fall * 0.06 + clamp(uPtrVel, -2.0, 2.0) * fall * 0.05;
+  } else if (uHover < 2.5) {
+    float a = uPtrOn * exp(-(dl * dl) / 0.02) * 3.0;
+    pos = uPtr + mat2(cos(a), sin(a), -sin(a), cos(a)) * dq;
+  } else if (uHover < 3.5) {
+    pos -= dq * uPtrOn * exp(-(dl * dl) / 0.02) * 0.75;
+  } else if (uHover < 4.5) {
+    pos += away * sin(dl * 70.0 - uTime * 9.0) * exp(-dl * 7.0) * uPtrOn * 0.03;
+  } else {
+    pos += vec2(r1 - 0.5, r2 - 0.5) * uPtrOn * exp(-(dl * dl) / 0.012) * 0.22;
   }
 
   // Click burst (BURST scan style): a ring that travels outward and pushes what it passes
@@ -1206,6 +1214,149 @@ vec3 effects(vec3 c) {
   if (uBW > 0.5) c = vec3(luma(c));
   return c;
 }
+// ---- PARTICLE FINISHES: per-dot looks, the dot's colour is re-lit from the picture's own data (uImg),
+// ---- so they sit on the particles, not on a filtered picture. Ids: 46 NEON TUBE, 47 STIPPLE INK,
+// ---- 48 REFRACT GLASS, 49 CRYSTAL, 50 CROSS HALO. A = four sliders, B = four more (see WebEngine.finishValues).
+vec2 finUV(vec2 h) { return vec2(h.x / (uHalfW * 2.0) + 0.5, 0.5 - h.y); }
+vec3 finHue(float x) { return clamp(abs(fract(x + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+float finBg(vec2 p) {
+  float b = 0.42 + 0.28 * (1.0 - p.y) + 0.12 * p.x;
+  b += 0.55 * exp(-pow((p.x - 0.12) / 0.05, 2.0)) + 0.55 * exp(-pow((p.x - 0.88) / 0.05, 2.0));
+  b += 0.3 * exp(-pow((p.y - 0.88) / 0.035, 2.0));
+  return b;
+}
+vec3 finNeon(vec2 h, vec3 c, vec4 A, vec4 B) {
+  if (uHasImg < 0.5) return c;
+  vec2 uv = finUV(h);
+  vec2 e = 2.0 / uTexSize;
+  float gx = luma(textureLod(uImg, uv + vec2(e.x, 0.0), 1.0).rgb) - luma(textureLod(uImg, uv - vec2(e.x, 0.0), 1.0).rgb);
+  float gy = luma(textureLod(uImg, uv + vec2(0.0, e.y), 1.0).rgb) - luma(textureLod(uImg, uv - vec2(0.0, e.y), 1.0).rgb);
+  float edge = smoothstep(0.02 / max(A.y, 0.05), 0.12 / max(A.y, 0.05), length(vec2(gx, gy)));
+  vec3 col = mix(finHue(A.w), finHue(B.x), uv.y);        // top colour to bottom colour
+  vec3 tube = mix(col, vec3(1.0), 0.45 * edge);          // white-hot core
+  return clamp(tube * edge * A.z * (0.8 + 0.7 * A.x) + col * 0.03, 0.0, 1.0);   // GLOW, DETAIL, WIDTH
+}
+vec3 finStipple(vec2 h, vec3 c, vec4 A) {
+  float lum = luma(c);
+  float r = shHash(floor(h * 260.0 * max(A.x, 0.2)));    // DENSITY: dot grid
+  float keep = step(r, A.y * pow(lum, max(A.z, 0.2)));    // DOT SIZE, CONTRAST: which dots survive
+  vec3 paper = vec3(0.9 + 0.05 * A.w, 0.93 - 0.05 * A.w, 1.0 - 0.12 * A.w);   // WARMTH
+  return paper * keep;
+}
+vec3 finGlass(vec2 h, vec3 c, vec4 A) {
+  if (uHasImg < 0.5) return c;
+  vec2 uv = finUV(h);
+  vec2 e = 4.0 / uTexSize;
+  vec2 f = 8.0 / uTexSize;
+  float dx = luma(textureLod(uImg, uv + vec2(e.x, 0.0), 2.0).rgb) - luma(textureLod(uImg, uv - vec2(e.x, 0.0), 2.0).rgb);
+  float dy = luma(textureLod(uImg, uv + vec2(0.0, e.y), 2.0).rgb) - luma(textureLod(uImg, uv - vec2(0.0, e.y), 2.0).rgb);
+  float zx = textureLod(uImg, uv + vec2(f.x, 0.0), 2.0).a - textureLod(uImg, uv - vec2(f.x, 0.0), 2.0).a;
+  float zy = textureLod(uImg, uv + vec2(0.0, f.y), 2.0).a - textureLod(uImg, uv - vec2(0.0, f.y), 2.0).a;
+  vec3 n = normalize(vec3(-(dx + zx * 2.0) * 6.0, (dy + zy * 2.0) * 6.0, 1.0));
+  float bg = finBg(uv - n.xy * A.x * 0.12);               // REFRACT: the backdrop bends through the body
+  float shade = 0.85 + 0.3 * luma(c);
+  float fres = pow(1.0 - n.z, 2.0);
+  vec3 body = vec3(bg * 0.88, bg, bg * 1.1) * shade;
+  body += fres * vec3(0.7, 0.88, 0.95) * A.w;             // RIM
+  return clamp(hueRotate(body, A.z * 6.2831), 0.0, 1.0);  // HUE
+}
+vec3 finCrystal(vec2 h, vec3 c, vec4 A) {
+  vec2 v = arVor(h * 6.0 * max(A.x, 0.2));                // FACETS: cell size
+  float edge = 1.0 - smoothstep(0.0, 0.03, v.y - v.x);
+  float lum = clamp(0.5 + (luma(c) - 0.5) * A.w, 0.0, 1.0);   // CONTRAST
+  vec3 ice = mix(vec3(0.02, 0.05, 0.14), vec3(0.16, 0.34, 0.62), smoothstep(0.0, 0.35, lum));
+  ice = mix(ice, vec3(0.62, 0.82, 0.97), smoothstep(0.35, 0.7, lum));
+  ice = mix(ice, vec3(1.0), smoothstep(0.7, 1.0, lum));
+  return clamp(hueRotate(ice + edge * A.y * 0.4, A.z * 6.2831), 0.0, 1.0);   // BEVEL, HUE
+}
+vec3 finCross(vec2 h, vec3 c, vec4 A, vec4 B) {
+  if (uHasImg < 0.5) return c;
+  vec2 uv = finUV(h);
+  float sp = (1.0 + 3.0 * A.x) / uTexSize.x;              // LENGTH: spacing of the trail samples
+  float acc = 0.0;
+  for (int k = 0; k < 14; k++) {
+    float fk = float(k);
+    float l = smoothstep(0.55, 0.95, luma(textureLod(uImg, uv - vec2(fk * sp * 4.0, 0.0), 1.0).rgb));
+    acc += l * pow(0.82, fk);                             // light from the left streams right
+  }
+  vec3 col = finHue(0.02 + 0.5 * uv.y + A.w);             // band colour: warm top, cyan bottom
+  float lum = luma(c);
+  vec3 body = c * 0.18 * B.z;                             // SUBJECT: the figure stays dark
+  return clamp(body + col * acc * A.y * 0.5 + col * acc * B.x * 0.25 + vec3(B.y * lum * 0.2), 0.0, 1.0);   // LASERS, BLOOM, HAZE
+}
+// GLASS LINE (id 51): vertical refracted light streaks. Columns of varying width, each a translucent band,
+// wave-bent by a slow sine over height; the picture's own luminance at the bent position keeps the structure.
+// Palette: icy blue, lavender, pale cyan, warm champagne. Grain and glow are per-dot.
+float lsHash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+vec3 lsPalette(float t) {
+  vec3 blue = vec3(0.55, 0.68, 0.95);
+  vec3 lav = vec3(0.72, 0.62, 0.92);
+  vec3 cyan = vec3(0.70, 0.92, 0.95);
+  vec3 champ = vec3(1.0, 0.9, 0.74);
+  t = fract(t);
+  if (t < 0.33) return mix(blue, lav, t / 0.33);
+  if (t < 0.66) return mix(lav, cyan, (t - 0.33) / 0.33);
+  return mix(cyan, champ, (t - 0.66) / 0.34);
+}
+vec3 finLine(vec2 h, vec3 c, vec4 A, vec4 B) {
+  if (uHasImg < 0.5) return c;
+  vec2 uv = finUV(h);
+  // refraction: the picture's own light bends the streaks, on top of the slow wave
+  float lx = luma(textureLod(uImg, uv + vec2(0.015, 0.0), 2.0).rgb) - luma(textureLod(uImg, uv - vec2(0.015, 0.0), 2.0).rgb);
+  float wave = A.x * 0.035 * sin(uv.y * 14.0 + sin(uv.y * 5.0) * 2.0) + lx * 0.05 * (0.3 + A.x);   // WAVE: bends the streaks
+  float xw = uv.x + wave;
+  float cols = mix(8.0, 36.0, A.y);                                         // STREAKS: how many bands
+  float soft = mix(0.3, 0.9, B.z);                                          // SOFT: blurred edges
+  // the picture's light at the bent position: the structure stays readable through the glass
+  float L = luma(textureLod(uImg, vec2(clamp(xw, 0.0, 1.0), uv.y), 2.0).rgb);
+  vec3 acc = vec3(0.0);
+  float tintPal = 0.0;
+  // two layers of streaks, a broad one and a finer one at another phase, so the glass has depth
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float cx = xw * cols * (1.0 + 1.3 * fk) + 0.41 * fk;
+    float id = floor(cx);
+    float f = fract(cx);
+    float rnd = lsHash(id + 1.0 + 17.0 * fk);
+    float width = mix(0.45, 0.95, lsHash(id * 3.7 + 2.0 + fk));             // varying widths, broad bands
+    float d = abs(f - 0.5);
+    float streak = 1.0 - smoothstep(width * 0.5, width * 0.5 + soft, d);
+    float pal = rnd * 0.8 + uv.y * 0.35 + B.y + 0.31 * fk;                  // HUE: slides the palette
+    tintPal += pal * (1.0 - 0.5 * fk);
+    // dispersion: red, green and blue read the palette a little apart, like light through glass
+    vec3 tint = vec3(lsPalette(pal + 0.03).r, lsPalette(pal).g, lsPalette(pal - 0.03).b);
+    vec3 band = tint * (0.35 + 0.75 * L) * (0.55 + 0.45 * rnd);
+    // a bright rim where the streak turns over, like a bevel catching light
+    float rim = smoothstep(width * 0.5 - 0.12, width * 0.5, d) * (1.0 - smoothstep(width * 0.5, width * 0.5 + 0.1, d));
+    float wk = 1.0 - 0.55 * fk;
+    acc += (band * streak + vec3(1.0, 0.97, 0.92) * rim * (0.12 + 0.25 * L)) * wk;
+  }
+  vec3 tint0 = lsPalette(tintPal * 0.6);
+  // translucent layering: a second, offset band that blends with the first
+  float f2 = fract(xw * cols * 0.5 + 0.37);
+  vec3 band2 = lsPalette(tintPal * 0.6 + 0.25) * (1.0 - abs(f2 - 0.5) * 1.6) * 0.35;
+  vec3 col = acc * 0.8 + band2 * (0.4 + 0.6 * L);
+  // glow: a soft lift of the whole column field
+  col += tint0 * B.x * 0.18 * (0.4 + L);
+  // grain: a fine per-dot film noise
+  float g = (shHash(floor(h * 480.0)) - 0.5) * A.z * 0.25;
+  col = clamp(col + g, 0.0, 1.0);
+  // translucent field: a pale lift under every dot, so no black holes in the streaks
+  col = max(col, tint0 * 0.28 + 0.1);
+  return clamp(mix(c, col, A.w), 0.0, 1.0);                                  // AMOUNT
+}
+
+vec3 finDispatch(vec2 h, vec3 c, float id, vec4 A, vec4 B) {
+  int i = int(id + 0.5);
+  if (i == 46) return finNeon(h, c, A, B);
+  if (i == 47) return finStipple(h, c, A);
+  if (i == 48) return finGlass(h, c, A);
+  if (i == 49) return finCrystal(h, c, A);
+  if (i == 50) return finCross(h, c, A, B);
+  if (i == 51) return finLine(h, c, A, B);
+  return c;
+}
+
 `;
 
 const POINTS = `
@@ -1247,6 +1398,7 @@ void main() {
   if (uGlassGreen > 0.5) c = mix(c, glassGreenFinish(home.xy, c), 1.0 - streaming);
   if (uCandy > 0.5) c = mix(c, candyFinish(home.xy, c), 1.0 - streaming);
   if (uCabr > 0.5) c = mix(c, cabrFinish(home.xy, c), 1.0 - streaming);
+  if (uFin > 0.5) c = mix(c, finDispatch(home.xy, c, uFin, uFinA, uFinB), 1.0 - streaming);
   float lum = luma(c);
 
   // PULSE scan: a wave of light travels through the depth, front to back, and lights the dots it passes
@@ -1349,6 +1501,8 @@ uniform vec3 uPaper;
 uniform float uInvert;
 uniform float uStyle;       // 1 HALFTONE, 2 MOSAIC, 3 DITHER, 4 ASCII
 uniform vec4 uSP;           // settings of the look
+uniform vec4 uSP2;          // ASCII glyph count, HALFTONE RING edge tint, GLASS palette levels
+uniform vec4 uMix;          // HALFTONE RING colour weights: green, yellow, white, grey
 
 out vec2 vUv;               // 0..1 across the cell
 out vec3 vInk;
@@ -1367,9 +1521,41 @@ vec3 acidRamp(float t) {
 vec3 rampColour(float t, float mode) {
   return mode < 3.5 ? thermalRamp(t) : acidRamp(t);
 }
+// BEAD RAMP: brightness through the colours of the reference mosaic (near black, indigo, lavender, periwinkle, ice white),
+// with soft patches of pink, blue and cyan and a few rare glints, so any picture takes on the same light and colour.
+const vec3 BR_C[10] = vec3[10](vec3(0.071, 0.067, 0.075), vec3(0.157, 0.137, 0.231), vec3(0.243, 0.212, 0.369), vec3(0.380, 0.302, 0.451), vec3(0.439, 0.392, 0.569),
+                               vec3(0.537, 0.494, 0.686), vec3(0.576, 0.620, 0.820), vec3(0.651, 0.812, 0.894), vec3(0.812, 0.843, 0.898), vec3(0.86, 0.87, 0.92));
+const float BR_T[10] = float[10](0.0, 0.12, 0.24, 0.34, 0.44, 0.54, 0.64, 0.76, 0.88, 1.0);
+float beadNoise(vec2 p, uint salt) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  uint b = uint(i.x) + uint(i.y) * 2048u;
+  return mix(mix(rnd(b, salt), rnd(b + 1u, salt), f.x), mix(rnd(b + 2048u, salt), rnd(b + 2049u, salt), f.x), f.y);
+}
+vec3 beadRamp(float tone, ivec2 ij, uint id) {
+  vec2 g = vec2(ij);
+  float t = clamp(tone + (rnd(id, 11u) - 0.5) * 0.07, 0.0, 1.0);          // a little sparkle from cell to cell
+  t = floor(t * 13.0 + 0.5) / 13.0;                                        // flat steps: each bead is one clean colour of the ramp, not a smooth blend
+  vec3 c = BR_C[9];
+  for (int k = 0; k < 9; k++) {
+    if (t <= BR_T[k + 1]) { c = mix(BR_C[k], BR_C[k + 1], (t - BR_T[k]) / (BR_T[k + 1] - BR_T[k])); break; }
+  }
+  float pink = smoothstep(0.56, 0.68, beadNoise(g / 6.0, 21u)) * smoothstep(0.22, 0.4, t) * (1.0 - smoothstep(0.82, 0.96, t));
+  c = mix(c, mix(vec3(0.722, 0.439, 0.580), vec3(0.812, 0.682, 0.733), smoothstep(0.5, 0.85, t)), pink);
+  float blue = smoothstep(0.55, 0.67, beadNoise(g / 7.0 + 31.0, 22u)) * smoothstep(0.25, 0.4, t) * (1.0 - smoothstep(0.55, 0.75, t));
+  c = mix(c, vec3(0.349, 0.459, 0.769), blue);
+  float cyan = smoothstep(0.58, 0.7, beadNoise(g / 5.0 + 57.0, 23u)) * smoothstep(0.5, 0.68, t) * (1.0 - smoothstep(0.93, 1.0, t));
+  c = mix(c, mix(vec3(0.392, 0.753, 0.898), vec3(0.62, 0.92, 0.95), smoothstep(0.75, 0.95, t)), cyan);
+  float glint = step(rnd(id, 12u), 0.012 * t * t);                      // rare yellow and magenta glints on the bright parts
+  c = mix(c, rnd(id, 13u) < 0.5 ? vec3(0.95, 0.88, 0.35) : vec3(0.93, 0.25, 0.63), glint);
+  float lc = dot(c, vec3(0.299, 0.587, 0.114));
+  return clamp(mix(vec3(lc), c, 1.35), 0.0, 1.0);                          // punchier: the reference beads are saturated, not milky
+}
 out vec3 vBg;
 out float vTone;
 out float vFade;
+out float vRnd;             // a random number per cell, for work that should differ a little from cell to cell
 out vec4 vEdge;             // MOSAIC outline: left, right, bottom, top border a cell of another brightness
 flat out ivec2 vCell;
 
@@ -1385,7 +1571,10 @@ void main() {
   vec2 cw = uGrid.zw;
   float ca = cos(uGridAng), sa = sin(uGridAng);
   mat2 R = mat2(ca, sa, -sa, ca);
-  vec2 local = (vec2(ij) + 0.5 - 0.5 * uGrid.xy) * cw;
+  // The grid is laid so the middle of the picture is the middle of a cell: with a cell boundary exactly on the centre line a 1 px dark seam
+  // ran down the picture on some window sizes and cell sizes
+  vec2 evenShift = 0.5 * (vec2(1.0) - mod(floor(uGrid.xy + 0.5), 2.0));
+  vec2 local = (vec2(ij) + 0.5 + evenShift - 0.5 * uGrid.xy) * cw;
   vec2 c = R * local;
   float aspect = uHalfW * 2.0;
   vCell = ij;
@@ -1403,11 +1592,87 @@ void main() {
   }
 
   // The picture under the whole cell (mip level = cell size in texels), mixed old to new during a morph
-  vec2 uv = vec2(c.x / aspect + 0.5, 0.5 - c.y);
+  // BRICKS (GLASS tiles): neighbouring cells join into random multi-cell bricks. A brick takes the colour at its centre.
+  // The grid is cut into blocks of 4 x 2 cells, each block into 2 x 2 halves, each half into 2 x 1 or 1 x 2 pieces, by hash.
+  vec2 cs = c;
+  vec4 join = vec4(0.0);                                  // left, right, bottom, top: the side touches the same brick
+  if (uStyle > 53.5 && uStyle < 54.5 && uMix.x > 0.0) {
+    uint seed = uint(uMix.z + 0.5) * 16u;
+    ivec2 lc = ivec2(ij.x & 3, ij.y & 1);
+    ivec2 b4 = ivec2(ij.x >> 2, ij.y >> 1);
+    ivec2 o = ij;
+    ivec2 sz = ivec2(1, 1);
+    if (rnd(uint(b4.x + b4.y * 1024), seed + 1u) < uMix.x * 0.12) {
+      o = ivec2(b4.x * 4, b4.y * 2);
+      sz = ivec2(4, 2);
+    } else {
+      ivec2 b2 = ivec2(b4.x * 2 + (lc.x >> 1), b4.y);
+      uint k2 = uint(b2.x + b2.y * 2048);
+      if (rnd(k2, seed + 2u) < uMix.x * 0.5) {
+        o = b2 * 2;
+        sz = ivec2(2, 2);
+      } else if (rnd(k2, seed + 3u) < uMix.x) {
+        if (rnd(k2, seed + 4u) < 0.5) { o = ivec2(b2.x * 2, ij.y); sz = ivec2(2, 1); }
+        else { o = ivec2(ij.x, b2.y * 2); sz = ivec2(1, 2); }
+      }
+    }
+    if (sz.x * sz.y > 1) {                                // a brick only joins cells of one colour; otherwise it falls back to single tiles
+      float lq = log2(max(0.5 * (cw.x + cw.y) * uTexSize.y, 1.0)) * 0.4;
+      vec3 first = vec3(0.0);
+      bool same = true;
+      for (int dy = 0; dy < 2; dy++) {
+        for (int dx = 0; dx < 4; dx++) {
+          if (dx < sz.x && dy < sz.y) {
+            vec2 cp = R * ((vec2(o + ivec2(dx, dy)) + 0.5 - 0.5 * uGrid.xy) * cw);
+            vec3 cl = textureLod(uImg, vec2(cp.x / aspect + 0.5, 0.5 - cp.y), lq).rgb;
+            if (dx == 0 && dy == 0) first = cl; else if (distance(cl, first) > 0.15) same = false;
+          }
+        }
+      }
+      if (!same) { o = ij; sz = ivec2(1, 1); }
+    }
+    ivec2 pi = ij - o;
+    join = vec4(float(pi.x > 0), float(pi.x < sz.x - 1), float(pi.y > 0), float(pi.y < sz.y - 1));
+    cs = c + R * ((vec2(o) + 0.5 * vec2(sz) - vec2(ij) - 0.5) * cw);
+  }
+  // TILE PATTERNS: neighbouring tiles of nearly the same light join into one bigger tile (4 x 4, else 2 x 2 cells), so a flat area is a few large tiles, not many small ones.
+  // The block takes its light at its centre; its pattern is drawn across the whole block in the fragment.
+  ivec2 tlO = ij;
+  int tlN = 1;
+  if (uStyle > 54.5 && uStyle < 55.5 && uMix.x > 0.0) {
+    float tlq = log2(max(0.5 * (cw.x + cw.y) * uTexSize.y, 1.0)) * 0.4;
+    float thr = mix(0.03, 0.22, uMix.x);
+    for (int tn = 4; tn >= 2; tn -= 2) {
+      if (tlN == 1) {
+        ivec2 o4 = (ij / tn) * tn;
+        if (o4.x + tn <= int(uGrid.x + 0.5) && o4.y + tn <= int(uGrid.y + 0.5)) {
+          float lo = 1e3;
+          float hi = -1e3;
+          for (int dy = 0; dy < 4; dy++) {
+            for (int dx = 0; dx < 4; dx++) {
+              if (dx < tn && dy < tn) {
+                vec2 cp = R * ((vec2(o4 + ivec2(dx, dy)) + 0.5 - 0.5 * uGrid.xy) * cw);
+                float ll = luma(textureLod(uImg, vec2(cp.x / aspect + 0.5, 0.5 - cp.y), tlq).rgb);
+                lo = min(lo, ll);
+                hi = max(hi, ll);
+              }
+            }
+          }
+          if (hi - lo < thr) { tlN = tn; tlO = o4; }
+        }
+      }
+    }
+    if (tlN > 1) cs = c + R * ((vec2(tlO) + 0.5 * float(tlN) - vec2(ij) - 0.5) * cw);
+  }
+  vec4 tlE = vec4(vec2(ij - tlO), float(tlN), 0.0);
+  vec2 uv = vec2(cs.x / aspect + 0.5, 0.5 - cs.y);
   float lod = log2(max(0.5 * (cw.x + cw.y) * uTexSize.y, 1.0));
+  if (tlN > 1) lod += log2(float(tlN));                    // a joined tile reads the picture over its whole area
+  if (int(uStyle + 0.5) == 52) lod = max(lod - 1.3, 0.0);   // STITCH: a thread takes the colour near the middle of its cell, so flat areas stay crisp
   float morphing = step(2.5, uRole);
   float e = smoothstep(0.0, 1.0, clamp(uMorph + (rnd(uint(id), 9u) - 0.5) * 0.4, 0.0, 1.0)) * morphing;
-  vec4 t = mix(textureLod(uImg, uv, lod), textureLod(uImg2, uv, lod), e);
+  float lodS = (uStyle > 53.5 && uStyle < 54.5 && uSP2.w > 0.5) ? lod * 0.4 : lod;   // a palette look reads the picture sharply, so a rim does not blend into a third colour
+  vec4 t = mix(textureLod(uImg, uv, lodS), textureLod(uImg2, uv, lodS), e);
   vec3 mc = t.rgb;
   float z = t.a - 0.5;
 
@@ -1431,10 +1696,17 @@ void main() {
     col += (uLightOn > 0.5 ? uLightCol : vec3(1.0)) * g * (0.12 + 0.4 * lum);
   }
   vec3 cb = clamp(col * uBright, 0.0, 1.0);
+  if (int(uStyle + 0.5) == 52 && dot(cb, vec3(0.299, 0.587, 0.114)) < uSP2.y) {   // STITCH: a cell as dark as the empty background gets no stitch and no cloth
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float tone = toneOf(col);
   float opacity = mix(uOpacity, 1.0, streaming);
   vFade = alpha * (1.0 - 0.3 * streaming) * opacity * (1.0 + pulse * 0.3);
+  if (int(uStyle + 0.5) == 52) vFade *= 1.0 - smoothstep(0.02, 0.15, streaming);   // STITCH: a stitch stays on its cloth square; no cell drifts off
   vTone = tone;
+  vRnd = rnd(uint(id), 11u);
+  if (int(uStyle + 0.5) == 55) vRnd = rnd(uint(tlO.x + tlO.y * 4096), 11u);   // TILE PATTERNS: one random number for the whole joined tile
   // The gap: the quad shrinks inside its cell and the shape fills the quad, so empty space shows between particles
   cw *= 1.0 - uGap;
 
@@ -1445,7 +1717,58 @@ void main() {
   vBg = (uColorMode > 1.5 && uColorMode < 2.5) ? uPaper : vec3(0.0);
 
   int st = int(uStyle + 0.5);
-  if (st == 22) vInk = cb;                         // PIXEL ART: the true colour, snapped in the fragment
+  if (st == 22 || st == 8 || st == 52 || st == 53 || st == 54) vInk = cb;    // PIXEL ART, GLASS and STITCH: the true colour of the cell
+  if (st == 54) vEdge = join;
+  if (st == 55) vEdge = tlE;
+  if (st == 8 && uMix.x > 0.0) {                     // BEAD TILES COLOUR POP: saturation and contrast pushed
+    float lb = dot(vInk, vec3(0.299, 0.587, 0.114));
+    vec3 pk = clamp(mix(vec3(lb), vInk, 1.0 + 1.1 * uMix.x), 0.0, 1.0);
+    vInk = clamp((pk - 0.5) * (1.0 + 0.45 * uMix.x) + 0.5, 0.0, 1.0);
+  }
+  if (st == 8 && uSP2.z < 31.5) vInk = floor(cb * (uSP2.z - 1.0) + 0.5) / (uSP2.z - 1.0);   // PALETTE: levels per colour channel, 32 keeps every colour
+  if (st == 52 && uSP2.z < 31.5) {                   // STITCH: floss shades. The brightness snaps to a few steps and the hue stays, so cream stays cream
+    float lc = dot(cb, vec3(0.299, 0.587, 0.114));
+    float lq = floor(lc * (uSP2.z - 1.0) + 0.5) / (uSP2.z - 1.0);
+    vInk = clamp(cb * (lq / max(lc, 1e-3)), 0.0, 1.0);
+  }
+  if (st == 53) {
+    // RAMP: a picture with colour keeps its own hues (punched up, then snapped to the reference palette in the fragment);
+    // a grey or flat picture takes the reference's colours by brightness
+    vec3 rc = beadRamp(tone, ij, uint(id));
+    float chroma = max(max(cb.r, cb.g), cb.b) - min(min(cb.r, cb.g), cb.b);
+    vec3 pc = clamp(mix(vec3(luma(cb)), cb, uMix.y), 0.0, 1.0);   // COLOUR: saturation of the bead
+    vInk = mix(rc, pc, smoothstep(0.004, 0.02, chroma));
+  }
+  if (st == 1 && uSP.x > 7.5) {
+    // HALFTONE RING: dark to light ink through a saturated mid, so a mono ramp keeps its colour in the mid tones.
+    // Cells beside a darker neighbour (the subject's rim) take an orange edge tint, EDGE TINT amount.
+    vec3 lo = uPaper;
+    vec3 hi = uInk;
+    vec3 mid = mix(lo, hi, 0.5);
+    mid = vec3(0.30, 0.80, 0.10);                    // REFERENCE colours: a pure green in the mid tones
+    float tt = pow(clamp(tone, 0.0, 1.0), 2.2);      // a bright picture still spends most cells in the dark and mid greens
+    // WEIGHTS: the tone range is shared out between green, yellow and white in the ratio of their sliders
+    float wsum = max(uMix.x + uMix.y + uMix.z, 1e-3);
+    float p1 = 0.03 + 0.82 * uMix.x / wsum;
+    float p2 = 0.03 + 0.82 * (uMix.x + uMix.y) / wsum;
+    vec3 col2 = mix(lo, mid, smoothstep(0.03, p1 + 1e-3, tt));
+    col2 = mix(col2, vec3(1.0, 0.90, 0.05), smoothstep(p1, p2 + 1e-3, tt));
+    vInk = mix(col2, vec3(1.0), smoothstep(p2, p2 + 0.15, tt));   // pure white in the lights
+    // GREY: this share of the lighter cells loses its colour
+    vInk = mix(vInk, vec3(luma(vInk) * 1.05), step(rnd(uint(id), 5u), uMix.w * smoothstep(0.15, 0.8, tt)));
+    vBg = vec3(0.0);
+    if (uSP2.y > 0.0) {
+      float reach = 1.0 + 3.0 * uSP2.y;               // ORANGE slider: how many cells away a darker neighbour still counts
+      vec2 dx = R * vec2(cw.x * reach, 0.0);
+      vec2 dy = R * vec2(0.0, cw.y * reach);
+      vec2 ux = vec2(dx.x / aspect, -dx.y);
+      vec2 uy = vec2(dy.x / aspect, -dy.y);
+      vec4 dark = step(0.22, tone - vec4(toneAt(uv - ux, lod), toneAt(uv + ux, lod), toneAt(uv - uy, lod), toneAt(uv + uy, lod)));
+      float tc = clamp(tone, 0.0, 1.0);
+      vInk = mix(vInk, mix(vec3(1.0, 0.42, 0.05), vec3(1.0, 0.7, 0.1), tc * tc * tc * 0.6) * (0.45 + 0.55 * tc), max(max(dark.x, dark.y), max(dark.z, dark.w)));
+    }
+  }
+  if (st == 1 && uSP.x > 7.5 && uSP2.x > 0.5) vInk = clamp(cb, 0.0, 1.0);   // RING colours FROM THE IMAGE: each ring keeps the picture's colour
   if (st == 2) {
     // MOSAIC: flat colour, optionally limited to a few levels per channel
     float lv = uSP.x;
@@ -1461,6 +1784,14 @@ void main() {
       vec2 uy = vec2(dy.x / aspect, -dy.y);
       vEdge = step(0.12, abs(vec4(toneAt(uv - ux, lod), toneAt(uv + ux, lod), toneAt(uv - uy, lod), toneAt(uv + uy, lod)) - tone));
     }
+  } else if (st == 21) {
+    // STIPPLE: the light of each quarter of the cell, so every quarter can hold a dot of its own grey
+    vec2 dx = R * vec2(cw.x * 0.25, 0.0);
+    vec2 dy = R * vec2(0.0, cw.y * 0.25);
+    vec2 ux = vec2(dx.x / aspect, -dx.y);
+    vec2 uy = vec2(dy.x / aspect, -dy.y);
+    float ql = max(lod - 1.0, 0.0);
+    vEdge = vec4(toneAt(uv - ux - uy, ql), toneAt(uv + ux - uy, ql), toneAt(uv - ux + uy, ql), toneAt(uv + ux + uy, ql));
   } else if (st == 22) {
     // PIXEL ART outline: a cell with a brighter neighbour sits on the dark side of an edge and is drawn in a dark shade
     vec2 dx = R * vec2(cw.x, 0.0);
@@ -1487,6 +1818,7 @@ in vec3 vInk;
 in vec3 vBg;
 in float vTone;
 in float vFade;
+in float vRnd;
 in vec4 vEdge;
 flat in ivec2 vCell;
 uniform float uStyle;
@@ -1494,6 +1826,7 @@ uniform float uColorMode;
 uniform vec4 uSP;
 uniform vec3 uPalArt[24];   // PIXEL ART palette
 uniform vec4 uSP2;
+uniform vec4 uMix;                // GLASS tiles: bricks, stud, shuffle, empty field
 uniform vec4 uGrid;     // nx, ny, cell width, cell height: the RINGS pattern needs the cell's place on the grid
 uniform sampler2D uAtlas;   // ASCII glyphs: 16 columns, one row per ramp, each glyph 16 x 32 px
 out vec4 o;
@@ -1582,6 +1915,42 @@ float bayer(ivec2 cell, int n) {        // n = 2 gives 4x4, n = 3 gives 8x8
   return (float(v) + 0.5) / float(1 << (2 * n));
 }
 
+// One thread of a stitch: how lit it is at distance d from its edge (negative inside), along and across it. Strands twist round it; the ends dip into the cloth.
+float threadLit(float d, float w, float along, float across, float shade, float endDark) {
+  float r = clamp(-d / w, 0.0, 1.0);                                 // 1 along the middle, 0 at the edge
+  float strand = 0.5 + 0.5 * sin(across / w * 5.0 + along * 26.0);   // twisted strands
+  float lit = 0.55 + 0.5 * pow(r, 0.65) * shade + (1.0 - shade) * 0.3;
+  lit *= 0.9 + 0.2 * strand * shade;
+  lit *= 0.62 + 0.38 * smoothstep(0.0, 0.2, endDark);
+  return lit;
+}
+
+float tlOut(float d, float w) { return smoothstep(-w, w, d); }   // 0 inside (d < 0), 1 outside
+// TILE PATTERNS: the blue share of tile pattern k (0 solid blue, then patterns of less and less blue, 9 blank), q is 0 to 1 across the tile
+float tlPat(int k, vec2 q, float aa) {
+  vec2 u = q - 0.5;
+  if (k <= 0) return 1.0;
+  if (k == 1) { vec2 g = fract(q * 4.0) - 0.5; return tlOut(length(g) - 0.17, aa * 4.0); }                                      // white dots on blue
+  if (k == 2) { vec2 g = fract(q * 2.0) - 0.5; return tlOut(abs(g.x) + abs(g.y) - 0.3, aa * 3.0); }                              // white diamonds on blue
+  if (k == 3) { vec2 g = fract(q * 4.0); return 1.0 - tlOut(g.x + g.y - 1.0, aa * 5.0); }                                       // small triangles
+  if (k == 4) {                                                                                                                  // an X of bands inside a border
+    float d1 = min(abs(u.x - u.y), abs(u.x + u.y)) * 0.7071;
+    return max(1.0 - tlOut(d1 - 0.07, aa), tlOut(max(abs(u.x), abs(u.y)) - 0.4, aa));
+  }
+  if (k == 5) {                                                                                                                  // a plus with corner squares
+    float plus = 1.0 - tlOut(min(abs(u.x), abs(u.y)) - 0.07, aa);
+    float corner = 1.0 - tlOut(max(0.34 - abs(u.x), 0.34 - abs(u.y)), aa);
+    return max(plus, corner);
+  }
+  if (k == 6) {                                                                                                                  // a checker of small squares
+    vec2 g = floor(q * 4.0); vec2 f = fract(q * 4.0) - 0.5;
+    return (mod(g.x + g.y, 2.0) < 0.5 ? 1.0 : 0.0) * (1.0 - tlOut(max(abs(f.x), abs(f.y)) - 0.3, aa * 4.0));
+  }
+  if (k == 7) return 1.0 - tlOut(length(abs(u) - 0.25) - 0.09, aa * 1.5);                                                        // four dots
+  if (k == 8) return 1.0 - tlOut(abs(u.x) + abs(u.y) - 0.09, aa * 1.5);                                                          // one small diamond
+  return 0.0;
+}
+
 void main() {
   // The oversize quad overlaps its neighbours; each pixel belongs to exactly one cell
   if (vUv.x < 0.0 || vUv.x >= 1.0 || vUv.y < 0.0 || vUv.y >= 1.0) discard;
@@ -1593,7 +1962,9 @@ void main() {
   vec2 p = vUv - 0.5;
 
   if (st == 1) {                                   // HALFTONE
-    float area = pow(tone, 1.0 / (1.0 + uSP.y));
+    aa = aa * (1.0 + uSP.z * 14.0);                // SOFT EDGE
+    float ht = clamp((tone - 0.5) * (1.0 + uSP.w) + 0.5, 0.0, 1.0);   // CONTRAST
+    float area = pow(ht, 1.0 / (1.0 + uSP.y));
     float sq = sqrt(area);
     float m;
     if (uSP.x < 0.5)      m = 1.0 - smoothstep(sq * 0.7072 - aa, sq * 0.7072 + aa, length(p));   // ROUND: the newsprint dot
@@ -1608,8 +1979,13 @@ void main() {
     } else if (uSP.x < 6.5) {                                                                 // STAR: three strokes through the cell, a hexagon net
       float d = min(abs(p.x * 0.0 + p.y), min(abs(p.x * 0.8660 - p.y * 0.5), abs(p.x * 0.8660 + p.y * 0.5)));
       m = 1.0 - smoothstep(area * 0.25 - aa, area * 0.25 + aa, d);
+    } else if (uSP.x > 7.5) {                                                                 // RING: a hollow ring per cell, the stroke thicker where brighter
+      float ro = 0.16 + 0.32 * sq;
+      float sw = max(0.045, ro * area * 0.6);
+      float d = length(p);
+      m = (1.0 - smoothstep(ro - aa, ro + aa, d)) * smoothstep(ro - sw - aa, ro - sw + aa, d);
     } else {                                                                                  // RINGS: rings about the picture centre, thicker where brighter
-      vec2 w = (vec2(vCell) + 0.5 - 0.5 * uGrid.xy) * uGrid.zw + p * uGrid.zw;
+      vec2 w = (vec2(vCell) + 0.5 + 0.5 * (vec2(1.0) - mod(floor(uGrid.xy + 0.5), 2.0)) - 0.5 * uGrid.xy) * uGrid.zw + p * uGrid.zw;
       float band = abs(fract(length(w) / uGrid.z * 0.3) - 0.5);
       m = 1.0 - smoothstep(area * 0.5 - aa, area * 0.5 + aa, band);
     }
@@ -1643,13 +2019,18 @@ void main() {
       float v = clamp(floor(tt * (L - 1.0) + b) / (L - 1.0), 0.0, 1.0);
       col = mix(col, vInk, v);
     }
+  } else if (st == 56) {                           // BAYER: one bit, an ordered threshold per cell, one ink on paper
+    float bb = uSP.x < 0.5 ? bayer(vCell, 2) : bayer(vCell, 3);
+    float tb = clamp(pow(tone, 0.75) + uSP.z * smoothstep(0.0, 0.15, tone), 0.0, 1.0);   // BRIGHTNESS SHIFT, with a lift so dark pictures keep their shape; true black stays empty
+    col = mix(col, vInk, clamp(floor(tb + bb), 0.0, 1.0));
   } else if (st == 18) {                           // INK: one ink on paper, a per-pixel noise threshold
     float n = triRemap(ign(gl_FragCoord.xy));
     col = mix(vBg, vInk, step(uSP.y + (n - 0.5) * uSP.x, tone));
   } else if (st == 19) {                           // DISSOLVE: the brightness through the ramp, dithered per cell so it breaks into dots
-    float f = clamp(tone, 0.0, 1.0) * 5.0;
+    float tn = clamp((clamp(tone, 0.0, 1.0) - 0.5) * uSP.y + 0.5, 0.0, 1.0);   // CONTRAST
+    float f = tn * 5.0;
     float fl = floor(f);
-    float thr = bayer(vCell, 2) + (hash21(vec2(vCell)) - 0.5) * 0.12;
+    float thr = bayer(vCell, 2) + (hash21(vec2(vCell)) - 0.5) * uSP.x;         // NOISE
     col = dissolveStop(int(fl) + int(step(thr, f - fl)));
   } else if (st == 27) {                           // X-RAY: black where the picture is dark, blue scan in the middle, pale bone where bright
     float t = clamp(tone, 0.0, 1.0);
@@ -1660,20 +2041,30 @@ void main() {
               : t < 0.55 ? mix(deep, blue, smoothstep(0.2, 0.55, t))
               : mix(blue, bone, smoothstep(0.55, 0.85, t));
     float r = length(p);
-    float body = 1.0 - smoothstep(0.25, 0.5, r);
-    float glow = exp(-r * r * 5.0) * 0.4 * smoothstep(0.55, 0.9, t);   // soft bloom off the bright bone cells
+    float body = 1.0 - smoothstep(uSP.x * 0.5, uSP.x, r);                      // SCAN WIDTH
+    float glow = exp(-r * r * 5.0) * uSP.y * smoothstep(0.55, 0.9, t);  // BLOOM: soft glow off the bright bone cells
     col = ramp * (0.6 + 0.4 * body) + vec3(0.2, 0.7, 1.0) * glow;
+    float xh = uSP.z * 6.2831853;                                          // COLOUR: turn the scan round the colour wheel
+    vec3 kx = vec3(0.57735);
+    col = col * cos(xh) + cross(kx, col) * sin(xh) + kx * dot(kx, col) * (1.0 - cos(xh));
   } else if (st == 22) {                           // PIXEL ART: each cell one colour of the fixed palette
     // one palette colour per cell; an outline cell takes the dark shade of its own colour
     float edge = max(max(vEdge.x, vEdge.y), max(vEdge.z, vEdge.w));
-    col = edge > 0.5 ? palArt(vInk * 0.4) : palArt(vInk);
+    col = edge > 0.5 ? palArt(vInk * uSP.x) : palArt(vInk);                  // EDGE SHADE
   } else if (st == 20) {                           // CGA: the source colour snapped to the CGA palette, dithered per pixel
     col = cgaPick(vInk * clamp(tone, 0.0, 1.0), bayer(ivec2(gl_FragCoord.xy), 3), uSP.x);
-  } else if (st == 21) {                           // STIPPLE: one dot per cell, placed at random, denser in the dark
-    vec2 h = vec2(hash21(vec2(vCell)), hash21(vec2(vCell) + 17.3));
-    float r = uSP.y * 0.5 * sqrt(tone);
-    float keep = step(h.x, uSP.x * pow(tone, 1.2));
-    float m = keep * (1.0 - smoothstep(r - aa, r + aa, length(p - (h - 0.5) * (1.0 - 2.0 * r))));
+  } else if (st == 21) {                           // STIPPLE: four sub-cells per cell, each with its own light and its own dot
+    vec2 qd = step(0.0, p);                                                     // which quarter: 0 or 1 on each axis
+    float ti = qd.y < 0.5 ? (qd.x < 0.5 ? vEdge.x : vEdge.y) : (qd.x < 0.5 ? vEdge.z : vEdge.w);
+    ti = clamp(mix(tone, ti, uSP.z), 0.0, 1.0);                                 // DETAIL: 0 reads one grey per cell, 1 one per quarter
+    vec2 lp = p - (qd - 0.5) * 0.5;                                             // the place inside the quarter, -0.25 to 0.25
+    vec2 sc = vec2(vCell) * 2.0 + qd;
+    vec2 h = vec2(hash21(sc), hash21(sc + 17.3));
+    float g = pow(ti, 0.65);                                                   // a lift, so the mid and dark greys still hold dots
+    float r = uSP.y * 0.25 * (0.3 + 0.7 * sqrt(g));                             // the grey sets the dot size: mid greys show mid dots
+    float keep = step(h.x, clamp(uSP.x * 1.15 * g, 0.0, 1.0));                  // and the chance of a dot: dense in the lights, sparse in the greys
+    float room = max(0.25 - r, 0.0);
+    float m = keep * (1.0 - smoothstep(r - aa, r + aa, length(lp - (h - 0.5) * 2.0 * room)));
     col = mix(vBg, vInk, m);
   } else if (st == 4) {                            // ASCII
     float N = uSP2.x;
@@ -1693,18 +2084,161 @@ void main() {
       m = max(m, 1.0 - smoothstep(w - aa, w + aa, abs(vUv.x + vUv.y - 1.0) * 0.7071));
     }
     col = mix(vBg + vInk * uSP.z * tone, vInk, m);
-  } else if (st == 8) {                            // GLASS: bevelled tiles lit from the top left
+  } else if (st == 55) {                           // TILE PATTERNS: glazed square tiles, blue on white; the light picks the pattern, heavy blue to blank
+    float c = uMix.w > 0.5 ? 1.0 - tone : tone;
+    c = clamp(c + (uSP.z - 0.5) * 0.7, 0.0, 1.0);
+    float h1 = hash21(vec2(vRnd * 91.3, 7.7));
+    int k = int(clamp(floor((1.0 - c) * 9.0 + 0.5 + (h1 - 0.5) * uSP.y * 1.7), 0.0, 9.0));
+    float nb = max(vEdge.z, 1.0);                                            // a joined tile is nb x nb cells: the pattern is drawn across all of it
+    float aaq = aa / nb;
+    vec2 uq = (vEdge.xy + vUv) / nb - 0.5;
+    int rot = int(floor(fract(vRnd * 57.3) * 4.0));
+    for (int r = 0; r < 3; r++) { if (r < rot && uSP.y > 0.3) uq = vec2(-uq.y, uq.x); }
+    vec2 q = uq + 0.5;
+    float m = tlPat(k, q, aaq);
+    int pi = int(uSP2.x + 0.5);
+    vec3 blueC = pi == 1 ? vec3(0.10, 0.27, 0.62) : (pi == 2 ? vec3(0.05, 0.09, 0.42) : vec3(0.08, 0.25, 0.66));
+    vec3 paperC = pi == 1 ? vec3(0.95, 0.89, 0.79) : vec3(0.96, 0.97, 0.98);
+    float nz = hash21(floor(q * 7.0) + vec2(vRnd * 131.0, vRnd * 71.0));
+    float glaze = 0.84 + 0.3 * (0.5 * nz + 0.5 * smoothstep(0.0, 1.0, q.x * 0.6 + q.y * 0.4 + 0.25 * fract(vRnd * 13.1)));
+    blueC *= mix(1.0, glaze, uSP.w) * (1.0 + (fract(vRnd * 23.7) - 0.5) * 0.18 * uSP.w);
+    vec3 face = mix(paperC * (0.97 + 0.03 * nz), blueC, m);
+    float edge = min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y));
+    float gq = uSP.x / nb;
+    float gr = (1.0 - smoothstep(gq - aaq, gq + aaq, edge)) * step(0.001, uSP.x);
+    col = mix(face, paperC * 0.8, gr * 0.85);
+  } else if (st == 54) {                           // BRICKS: rounded tiles lit from the top left, joined into bricks, with a stud and a spot
     float gap = uSP.w * 0.5;
+    vec2 jn = vEdge.xz;                            // joined to the left, to the bottom
+    vec2 jp = vEdge.yw;                            // joined to the right, to the top
+    vec2 lo = vec2(-0.5 + gap * (1.0 - jn.x), -0.5 + gap * (1.0 - jn.y));
+    vec2 hi = vec2(0.5 - gap * (1.0 - jp.x), 0.5 - gap * (1.0 - jp.y));
+    vec2 cc = 0.5 * (lo + hi);
+    vec2 hf = 0.5 * (hi - lo);
+    vec2 pq = p - cc;
+    vec2 q = abs(pq);
+    float jx = pq.x > 0.0 ? jp.x : jn.x;
+    float jy = pq.y > 0.0 ? jp.y : jn.y;
+    float rad = (jx > 0.5 || jy > 0.5) ? 0.0 : 0.2;   // only the brick's outer corners are rounded
+    vec2 hb = hf - rad;
+    vec2 o = max(q - hb, 0.0);
+    float e = rad - (length(o) + min(max(q.x - hb.x, q.y - hb.y), 0.0));   // distance in from the brick's edge
+    float inside = smoothstep(0.0, aa, e);
+    bool xSide = q.x - hb.x > q.y - hb.y;
+    float sideJoined = xSide ? jx : jy;
+    float bev = (1.0 - smoothstep(0.0, max(uSP.x, 0.02), e)) * (1.0 - sideJoined);
+    vec2 nrm = (o.x > 0.0 || o.y > 0.0) ? normalize(o) * sign(pq) : (xSide ? vec2(sign(pq.x), 0.0) : vec2(0.0, sign(pq.y)));
+    vec2 L = normalize(vec2(-0.6, 0.8));
+    vec3 base = uSP2.w > 0.5 ? palArt(vInk) : vInk;                       // PALETTE: the nearest colour of the chosen palette
+    if (uMix.w > 0.5 && uSP2.w > 0.5 && (distance(base, uPalArt[0]) < 0.02 || (uMix.w > 1.5 && distance(base, uPalArt[1]) < 0.02))) discard;   // EMPTY FIELD: the first colour (1) or two (2) of the palette are left blank
+    vec3 lit = base * (1.0 + uSP.y * bev * dot(nrm, L) * 1.2);            // bevel light and shade
+    lit *= 1.0 + 0.3 * dot(p, L);                                         // a soft dome: brighter to the top left
+    lit *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.06, e)) * step(0.0, -dot(nrm, L)) * (1.0 - sideJoined);   // the shaded rim sits darker
+    float rs = 0.16 + 0.22 * uMix.y;                                      // STUD: a round stud in the middle of every cell
+    float sd = length(p);
+    float on = step(0.001, uMix.y);
+    float stud = (1.0 - smoothstep(rs - aa, rs + aa, sd)) * on;
+    float sring = smoothstep(rs - 0.07, rs, sd) * (1.0 - smoothstep(rs, rs + aa * 2.0, sd)) * on;
+    lit = mix(lit, lit * (1.12 + 0.3 * dot(normalize(p + 1e-4), L) * smoothstep(0.0, rs, sd)), stud);
+    lit *= 1.0 - 0.3 * sring;
+    float spot = 1.0 - smoothstep(0.03, 0.085, length(p - vec2(-0.16, 0.18)));
+    float haze = exp(-length(p - vec2(-0.2, 0.2)) * 6.0);
+    lit += vec3(1.0) * (spot * 0.6 + haze * 0.18) * uSP.z * (0.45 + 0.55 * dot(base, vec3(0.299, 0.587, 0.114)));
+    col = mix(vBg, clamp(lit, 0.0, 1.0), inside);
+  } else if (st == 8 || st == 53) {                // GLASS and GLOW BEADS: rounded beads lit from the top left, with a crisp bright spot
+    float gap = uSP.w * 0.5;
+    float rad = 0.2;
     vec2 q = abs(p);
-    float e = 0.5 - gap - max(q.x, q.y);
+    vec2 hb = vec2(0.5 - gap - rad);
+    vec2 o = max(q - hb, 0.0);
+    float e = rad - (length(o) + min(max(q.x - hb.x, q.y - hb.y), 0.0));   // distance in from the bead's rounded edge
     float inside = smoothstep(0.0, aa, e);
     float bev = 1.0 - smoothstep(0.0, max(uSP.x, 0.02), e);
-    vec2 nrm = q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
-    float facing = dot(nrm, normalize(vec2(-0.6, 0.8)));
-    vec3 base = vInk * (0.55 + 0.45 * tone);
-    vec3 lit = base * (1.0 + uSP.y * bev * facing * 1.2);
-    float spec = exp(-length(p - vec2(-0.22, 0.22)) * 9.0) * uSP.z;
-    col = mix(vBg, clamp(lit + spec * (0.4 + 0.6 * tone), 0.0, 1.0), inside);
+    vec2 nrm = (o.x > 0.0 || o.y > 0.0) ? normalize(o) * sign(p) : (q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y)));
+    vec2 L = normalize(vec2(-0.6, 0.8));
+    vec3 base = uSP2.w > 0.5 ? palArt(vInk) : vInk;                       // PALETTE: the nearest colour of the chosen palette
+    vec3 lit = base * (1.0 + uSP.y * bev * dot(nrm, L) * 1.2);            // bevel light and shade
+    lit *= 1.0 + 0.3 * dot(p, L);                                         // a soft dome: brighter to the top left
+    lit *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.06, e)) * step(0.0, -dot(nrm, L));   // the shaded rim sits darker
+    float spot = 1.0 - smoothstep(0.03, 0.085, length(p - vec2(-0.16, 0.18)));
+    float haze = exp(-length(p - vec2(-0.2, 0.2)) * 6.0);
+    lit += vec3(1.0) * (spot * 0.6 + haze * 0.18) * uSP.z * (0.45 + 0.55 * dot(base, vec3(0.299, 0.587, 0.114)));
+    col = mix(vBg, clamp(lit, 0.0, 1.0), inside);
+    if (st == 53 && uSP2.y > 0.0) {                // WEAVE: a bright dot above the middle, dots on the left and right edges and a faint dash between them, like woven thread
+      vec2 w1 = p + 0.5;
+      float dA = length(w1 - vec2(0.5, 0.27));
+      float dB = length(vec2(min(w1.x, 1.0 - w1.x), w1.y - 0.77));
+      float wdots = 1.0 - smoothstep(0.07, 0.11 + aa, min(dA, dB));
+      float wdash = (1.0 - smoothstep(0.03, 0.06 + aa, abs(w1.y - 0.77))) * smoothstep(0.12, 0.3, w1.x) * (1.0 - smoothstep(0.7, 0.88, w1.x)) * 0.45;
+      float wm = max(wdots, wdash) * inside * uSP2.y;
+      col = mix(col, max(col * 1.08, vec3(0.34)), wm * 0.9);
+    }
+  } else if (st == 52) {                           // STITCH: embroidery on cream cloth. An X in the mid tones, a star in the shadows, a French knot in the highlights
+    vec2 q = abs(p);
+    float lt0 = dot(vInk, vec3(0.299, 0.587, 0.114));
+    vec3 clothC = vec3(0.96, 0.90, 0.77);
+    vec3 cloth = clothC * (0.95 + 0.05 * (0.5 + 0.5 * sin(p.x * 20.0) * sin(p.y * 20.0)));       // a faint weave
+    cloth = mix(cloth, vec3(0.42, 0.32, 0.22), 0.9 * (1.0 - smoothstep(0.05, 0.12, length(q - 0.5))));   // a small hole at each cell corner
+    vec3 thread = vInk;
+    thread = clamp((mix(vec3(lt0), thread, 1.0 + 0.7 * uSP.w) - 0.5) * (1.0 + 0.35 * uSP.w) + 0.5, 0.0, 1.0);   // PUNCH: richer, more contrasty thread
+    float satC = max(max(vInk.r, vInk.g), vInk.b) - min(min(vInk.r, vInk.g), vInk.b);
+    float onCloth = 1.0 - smoothstep(0.04, 0.22, length(thread - clothC));
+    onCloth = max(onCloth, 0.85 * smoothstep(0.6, 0.76, lt0) * (1.0 - smoothstep(0.12, 0.3, satC)));   // pale thread on cream cloth: mostly the cloth shows
+    thread = mix(thread, cloth, onCloth);
+    float rj = vRnd;                                                                             // each stitch is a little different, like hand work
+    float ang = (rj - 0.5) * 0.14;
+    vec2 pr = vec2(cos(ang) * p.x - sin(ang) * p.y, sin(ang) * p.x + cos(ang) * p.y);
+    float w = (0.07 + 0.12 * uSP.x) * (0.92 + 0.16 * fract(rj * 7.13));                          // half the thread width
+    vec2 a = vec2(pr.x + pr.y, pr.x - pr.y) * 0.70710678;                                        // along the rising and the falling diagonal
+    float dT = length(vec2(max(abs(a.x) - 0.5, 0.0), a.y)) - w;                                  // the top thread, rising
+    float dB = length(vec2(max(abs(a.y) - 0.5, 0.0), a.x)) - w;                                  // the bottom thread, falling
+    float dH = length(vec2(max(abs(pr.x) - 0.42, 0.0), pr.y)) - w * 0.8;                         // star: a flat thread across
+    float dV = length(vec2(max(abs(pr.y) - 0.42, 0.0), pr.x)) - w * 0.8;                         // star: a flat thread up and down
+    float hd = length(q - 0.5);
+    float mT = 1.0 - smoothstep(-aa, aa, dT);
+    float mB = 1.0 - smoothstep(-aa, aa, dB);
+    float mH = 1.0 - smoothstep(-aa, aa, dH);
+    float mV = 1.0 - smoothstep(-aa, aa, dV);
+    float litT = threadLit(dT, w, a.x, a.y, uSP.y, hd * 1.6);
+    float litB = threadLit(dB, w, a.y, a.x, uSP.y, hd * 1.6) * (1.0 - 0.4 * smoothstep(w * 1.6, 0.0, dT) * uSP.y);   // the top thread shades the one beneath
+    float litH = threadLit(dH, w * 0.8, pr.x, pr.y, uSP.y, (0.5 - abs(pr.x)) * 4.0) * 0.8;
+    float litV = threadLit(dV, w * 0.8, pr.y, pr.x, uSP.y, (0.5 - abs(pr.y)) * 4.0) * 0.8;
+    litT = mix(litT, 1.0, onCloth * 0.9);                                                        // a thread the colour of the cloth is not lit
+    litB = mix(litB, 1.0, onCloth * 0.9);
+    litH = mix(litH, 1.0, onCloth * 0.9);
+    litV = mix(litV, 1.0, onCloth * 0.9);
+    // the threads cast a soft shadow on the cloth, down and to the right
+    vec2 ps = pr - vec2(0.035, -0.045);
+    vec2 as = vec2(ps.x + ps.y, ps.x - ps.y) * 0.70710678;
+    float dsT = length(vec2(max(abs(as.x) - 0.5, 0.0), as.y)) - w;
+    float dsB = length(vec2(max(abs(as.y) - 0.5, 0.0), as.x)) - w;
+    vec3 clothS = cloth * (1.0 - 0.3 * uSP.y * (1.0 - smoothstep(-0.02, w * 1.2, min(dsT, dsB))));
+    vec3 base = clothS * uSP.z;
+    // the X: the cross-stitch
+    vec3 colX = mix(base, clamp(thread * litB, 0.0, 1.0), mB);
+    colX = mix(colX, clamp(thread * litT, 0.0, 1.0), mT);
+    // the star: two flat threads under the X
+    vec3 colS = mix(base, clamp(thread * litV, 0.0, 1.0), mV);
+    colS = mix(colS, clamp(thread * litH, 0.0, 1.0), mH);
+    colS = mix(colS, clamp(thread * litB, 0.0, 1.0), mB);
+    colS = mix(colS, clamp(thread * litT, 0.0, 1.0), mT);
+    // the French knot: a round raised bead of wound thread
+    float kr = 0.26 + 0.06 * fract(rj * 3.7);
+    float mK = 1.0 - smoothstep(-aa, aa, length(p) - kr);
+    float kh = sqrt(max(1.0 - dot(p, p) / (kr * kr), 0.0));
+    vec3 kn = normalize(vec3(p / kr, kh));
+    float diff = clamp(dot(kn, normalize(vec3(-0.5, 0.6, 0.65))), 0.0, 1.0);
+    float wind = 0.5 + 0.5 * sin(atan(p.y, p.x) * 3.0 + length(p) * 40.0);
+    vec3 knotC = clamp(thread * (0.45 + 0.75 * diff) * (0.9 + 0.2 * wind * uSP.y) + pow(diff, 14.0) * 0.35 * uSP.y, 0.0, 1.0);
+    vec3 colK = cloth * uSP.z * (1.0 - 0.3 * uSP.y * (1.0 - smoothstep(-0.02, 0.1, length(p - vec2(0.04, -0.05)) - kr)));
+    colK = mix(colK, mix(knotC, cloth, onCloth), mK);
+    // which stitch: by the cell's tone, a little jittered so there is no hard contour
+    float jit = (fract(rj * 13.37) - 0.5) * 0.1;
+    float wS = (1.0 - smoothstep(0.22, 0.34, lt0 + jit)) * uSP2.x;
+    float satK = max(max(vInk.r, vInk.g), vInk.b) - min(min(vInk.r, vInk.g), vInk.b);
+    float wH = smoothstep(0.62, 0.78, lt0 + jit) * smoothstep(0.28, 0.46, satK) * (1.0 - onCloth) * uSP2.x;   // a bright, saturated colour: the amber glow, a coral lantern
+    col = mix(colX, colS, wS);
+    col = mix(col, colK, wH);
   } else if (st == 9) {                            // CRT: a red, a green and a blue bar per cell, and a scan line
     vec3 c = vInk * (0.25 + 0.95 * tone);
     float k = floor(vUv.x * 3.0);

@@ -22,6 +22,16 @@ export class AudioFeed {
   private url = '';
   private stream: MediaStream | null = null;
 
+  /** The file's player, for the timeline. Null for shared sound. */
+  get player(): HTMLAudioElement | null {
+    return this.el;
+  }
+
+  /** Source node and context for the drawn equalizer. */
+  get graph(): { ctx: AudioContext; node: AudioNode } | null {
+    return this.ctx && this.node ? { ctx: this.ctx, node: this.node } : null;
+  }
+
   /** The browser only lets audio start after a click, so the context is made on the first source. */
   private ensure(): { ctx: AudioContext; analyser: AnalyserNode } {
     if (!this.ctx || !this.analyser) {

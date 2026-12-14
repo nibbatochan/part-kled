@@ -58,8 +58,8 @@ describe('FeatureExtractor', () => {
 
 describe('AudioMapper', () => {
   const z = new Float32Array(32);
-  const loud = { bass: 1, mid: 1, high: 1, level: 1, beat: false, active: true, bands: z, wave: z };
-  const quiet = { bass: 0, mid: 0, high: 0, level: 0, beat: false, active: false, bands: z, wave: z };
+  const loud = { drums: 1, bassline: 1, melody: 1, bass: 1, mid: 1, high: 1, level: 1, beat: false, active: true, bands: z, wave: z };
+  const quiet = { drums: 0, bassline: 0, melody: 0, bass: 0, mid: 0, high: 0, level: 0, beat: false, active: false, bands: z, wave: z };
 
   it('keeps the brightness swing under the safety cap, even at full amount', () => {
     const m = new AudioMapper();
@@ -91,4 +91,23 @@ describe('AudioMapper', () => {
     expect(m.step({ ...loud, bass: 0 }, DT).mod.dolly).toBeGreaterThan(top * 0.5); // still over half
   });
 
+});
+
+describe('sound split', () => {
+  const run = (frame: (i: number) => Uint8Array) => {
+    const x = new FeatureExtractor();
+    let f = x.process(frame(0), 1 / 60, 48000, 2048);
+    for (let i = 1; i < 90; i++) f = x.process(frame(i), 1 / 60, 48000, 2048);
+    return f;
+  };
+  it('reads a held note as melody, not drums', () => {
+    const f = run((i) => { const s = new Uint8Array(1024); for (let b = 12; b < 1024; b += 12) s[b] = 220; return i < 10 ? new Uint8Array(1024) : s; });
+    expect(f.melody).toBeGreaterThan(0.8);
+    expect(f.drums).toBeLessThan(0.1);
+  });
+  it('reads short wide hits as drums', () => {
+    const f = run((i) => new Uint8Array(1024).fill(i % 30 === 29 ? 200 : 0));
+    expect(f.drums).toBeGreaterThan(0.3);
+    expect(f.melody).toBeLessThan(0.1);
+  });
 });

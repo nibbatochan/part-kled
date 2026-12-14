@@ -16,7 +16,13 @@ const sample = (n) => ({
 // Settings every look pack starts from: some movement, moderate depth, gentle hover turn
 const BASE = ['drift=0.3', 'depth=0.4', 'panAmount=0.35'];
 
+// The five pictures of the web studio's lab (src/main.ts default slots). The app's LAB screen shows only these (and the
+// user's own photos); the look packs below stay as the reference values for each look.
+const PICTURE_LOOK = ['depth=0.3', 'panAmount=0.35', 'drift=0.4'];
+const PICTURES = [1, 2, 7, 8, 10].map((n, i) => ({ id: `pic-${n}`, name: `Picture ${i + 1}`, pic: n, set: PICTURE_LOOK, lite: ['brightness=1.15', 'light=[0.95,0.9,0.79]'] }));
+
 const PACKS = [
+  ...PICTURES,
   { id: 'spike', name: 'Plain dots', pic: 1, set: ['depth=0.3', 'panAmount=0.35', 'drift=0.4'], lite: ['brightness=1.15', 'light=[0.95,0.9,0.79]'] },
   { id: 'glass-green', name: 'Glass Green', pic: 1, set: ['glassGreenOn=true'] },
   { id: 'candy', name: 'Candy', pic: 1, set: ['candyOn=true'] },
@@ -36,6 +42,30 @@ const PACKS = [
   { id: 'rock', name: 'Rock', pic: 10, set: ['rockOn=true'] },
   { id: 'arancia', name: 'Arancia', pic: 7, set: ['aranciaOn=true'] },
   { id: 'cumulus', name: 'Cumulus', pic: 7, set: ['cumulusOn=true'] },
+  // cell looks: the web's own defaults for each look (STYLE_SETTINGS), on picture 1
+  { id: 'halftone', name: 'Halftone', pic: 1, set: ['style=1'] },
+  // ASCII: the live web engine runs SOURCE colour for it too (scratch/probe-ascii.mjs)
+  { id: 'ascii', name: 'ASCII', pic: 1, set: ['style=4'], lite: ['colorMode=0'] },
+  { id: 'mosaic', name: 'Mosaic', pic: 1, set: ['style=2'] },
+  { id: 'dither', name: 'Dither', pic: 1, set: ['style=3'], lite: ['colorMode=0'] },
+  // the rest of the cell looks, on picture 1; colour as the live web engine runs each one (scratch/probe-all.mjs)
+  { id: 'crt', name: 'CRT', pic: 1, set: ['style=9'], lite: ['colorMode=0'] },
+  { id: 'bars', name: 'Bars', pic: 1, set: ['style=10'], lite: ['colorMode=0'] },
+  { id: 'scan', name: 'Scan', pic: 1, set: ['style=13'], lite: ['colorMode=2'] },
+  { id: 'palette', name: 'Palette', pic: 1, set: ['style=17'], lite: ['colorMode=0'] },
+  { id: 'ink', name: 'Ink', pic: 1, set: ['style=18'], lite: ['colorMode=1'] },
+  { id: 'dissolve', name: 'Dissolve', pic: 1, set: ['style=19'], lite: ['colorMode=0'] },
+  { id: 'cga', name: 'CGA', pic: 1, set: ['style=20'], lite: ['colorMode=0'] },
+  { id: 'stipple', name: 'Stipple', pic: 1, set: ['style=21'], lite: ['colorMode=1'] },
+  { id: 'pixel-art', name: 'Pixel Art', pic: 1, set: ['style=22'], lite: ['colorMode=0'] }, // the live web engine runs SOURCE colour here (scratch/probe-dither.mjs)
+  // cell size and colour from LOOK_TONE_DEFAULTS and the web recipes
+  { id: 'x-ray', name: 'X-Ray', pic: 1, set: ['style=27'], lite: ['cell=6', 'colorMode=0'] },
+  { id: 'bayer', name: 'Bayer', pic: 1, set: ['style=56'], lite: ['cell=4', 'colorMode=1'] },
+  { id: 'bead-tiles', name: 'Bead Tiles', pic: 1, set: ['style=8'], lite: ['cell=7', 'colorMode=0', 'yBevel=0.22', 'yGloss=0.5', 'yShine=0.7', 'yGap=0.04'] },
+  { id: 'stitch', name: 'Stitch', pic: 1, set: ['style=52'], lite: ['cell=12', 'colorMode=0', 'autoLevels=false'] },
+  { id: 'glow-beads', name: 'Glow Beads', pic: 1, set: ['style=53'], lite: ['cell=7', 'colorMode=0'] },
+  { id: 'bricks', name: 'Bricks', pic: 1, set: ['style=54'], lite: ['cell=16', 'colorMode=0'] },
+  { id: 'tile-patterns', name: 'Tile Patterns', pic: 1, set: ['style=55'], lite: ['cell=16', 'colorMode=0'] },
 ];
 
 let failed = 0;

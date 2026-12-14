@@ -45,10 +45,10 @@ export class AudioMapper {
       bright: Math.min(MAX_BRIGHT, this.s.bright.step(MAX_BRIGHT * g * f.level, dt, 0.08, rel(0.5))),
       dolly: this.s.dolly.step(0.06 * g * f.bass, dt, 0.05, rel(0.3)),
       depth: this.s.depth.step(0.15 * g * f.bass, dt, 0.08, rel(0.6)),
-      drift: this.s.drift.step(0.08 * g * f.mid, dt, 0.2, rel(1.2)),
-      sway: this.s.sway.step(1.0 * g * f.mid, dt, 0.3, rel(1.5)),
-      trailGain: this.s.trailGain.step(0.6 * g * f.high, dt, 0.06, rel(0.25)),
-      scatter: this.s.scatter.step(0.4 * g * f.high, dt, 0.06, rel(0.25)),
+      drift: this.s.drift.step(0.08 * g * f.melody, dt, 0.2, rel(1.2)),
+      sway: this.s.sway.step(1.0 * g * f.melody, dt, 0.3, rel(1.5)),
+      trailGain: this.s.trailGain.step(0.6 * g * f.drums, dt, 0.06, rel(0.25)),
+      scatter: this.s.scatter.step(0.4 * g * f.drums, dt, 0.06, rel(0.25)),
       trailLen: 0.3 * g * this.beatEnv,
     };
     return { mod };

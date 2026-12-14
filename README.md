@@ -71,7 +71,7 @@ npm test
 | `H` | Hide / show UI panels |
 | `1` – `4` | Jump directly to image slots 1 through 4 |
 | `Pointer Move` | Repel particles (`TRACK`) & 3D parallax tilt |
-| `Pointer Drag` | Orbit 3D perspective (or paint flow strokes when `DRAW` is active) |
+| `Pointer Drag` | Paint flow strokes when `DRAW` is active |
 | `Click` | Kinetic splash burst |
 | `Wheel` | Zoom in / out |
 

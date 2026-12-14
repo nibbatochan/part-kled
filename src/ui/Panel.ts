@@ -2,9 +2,10 @@
 import { MOTION_PRESETS, defaults, lookTone, withEffectsStart, withLightStart, type Params } from '../core/params';
 import { bindPanelTabs } from './panelTabs';
 import { LineWidget, type LineWidgetValue } from './LineWidget';
-import { AURA_FILTER, BLIGHT_FILTER, BLOOD_FILTER, CHROME_FILTER, CONVULSIONS_FILTER, ECSTASY_FILTER, REDMET_FILTER, HALFTONE_CELL, LINED_FILTER, PRISMATIC_FILTER, SHAKE_FILTER, SOFTWORD_FILTER, FUR_FILTER, ARANCIA_FILTER, ROCK_FILTER, CUMULUS_FILTER, BLEND_FILTER, CHROMA2_FILTER, VBRNT_FING_FILTER, GLASS_GREEN_FILTER, GLASS_GREEN_PRESETS, CANDY_FILTER, CANDY_PRESETS, CABR_FILTER, CABR_PRESETS, LOOK_CATEGORIES, LOOK_TONE_DEFAULTS, LOOK_TITLES, STYLE_NAMES, type LookTone } from '../core/styles';
+import { isTreat, FACET_FILTER, AURA_FILTER, BLIGHT_FILTER, BLOOD_FILTER, CHROME_FILTER, CONVULSIONS_FILTER, ECSTASY_FILTER, REDMET_FILTER, HALFTONE_CELL, LINED_FILTER, PRISMATIC_FILTER, SHAKE_FILTER, SOFTWORD_FILTER, FUR_FILTER, ARANCIA_FILTER, ROCK_FILTER, CUMULUS_FILTER, BLEND_FILTER, CHROMA2_FILTER, GLASS_GREEN_FILTER, GLASS_GREEN_PRESETS, CANDY_FILTER, CANDY_PRESETS, CABR_FILTER, CABR_PRESETS, LOOK_CATEGORIES, LOOK_TONE_DEFAULTS, LOOK_TITLES, STYLE_NAMES, type LookTone, STYLE_SETTINGS } from '../core/styles';
 import { XyPad } from './XyPad';
 import { scrollRow } from './ScrollRow';
+import { initControls, paintSlider } from './controls';
 
 // Scanner cycle: the shader's mode ids. RADAR and LINES are removed from the cycle.
 const SCAN_CYCLE = [
@@ -33,11 +34,16 @@ function readKey(obj: object, key: string): unknown {
   return (root[a] as Record<string, unknown>)[b];
 }
 
+import { bindBackground } from './background';
+import { bindPickers } from './picker';
+
 export class Panel {
   private params: Params;
   private lineWidget: LineWidget;
   private pads: XyPad[] = [];
   private lookCat = 0; // the look type the LOOK box shows
+  private glowLast = 1; // the last non-zero glow pattern, restored by the glow switch
+  private activeTest = -1; // the test look that was applied last (its own settings show under the tiles), -1 for none
   private uiLayer: HTMLElement;
   private onParamsChangeCb: (params: Params) => void;
   private groups: { keys: string[]; dot: HTMLElement }[] = [];
@@ -77,7 +83,9 @@ export class Panel {
     document.getElementById('effects-reset')?.addEventListener('click', () => this.resetEffects());
     this.bindGlowPat();
     this.bindFinishSegs();
+    this.bindColourPaths();
     this.bindBitmode();
+    this.buildSchemaSettings();
     this.bindEffects();
     this.bindValueInputs();
     this.bindToggles();
@@ -85,12 +93,14 @@ export class Panel {
     this.bindScanLevel();
     this.bindPresets();
     this.bindModes();
-    this.bindHelp();
     this.bindActions(onNext, onToggleLight, onOpenAdd);
     this.bindFullscreen();
     this.bindPanIcon();
-    this.bindThreeD();
     this.bindStyle();
+    this.bindEqColour();
+    bindBackground();
+    bindPickers();
+    initControls(layer);
 
     this.syncUiToParams();
   }
@@ -198,6 +208,7 @@ export class Panel {
 
   /** Shows the value beside the slider: percent when data-format="pct", else the step's decimals. */
   private updateSliderOutput(input: HTMLInputElement): void {
+    paintSlider(input);
     const parent = input.parentElement;
     const out = parent?.querySelector('output');
     if (!out) return;
@@ -266,6 +277,16 @@ export class Panel {
     });
   }
 
+  private bindEqColour(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-eqc]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.params.eqColour = Number(b.dataset.eqc);
+        this.syncUiToParams();
+        this.onParamsChangeCb(this.params);
+      });
+    });
+  }
+
   /** STYLE: one button per look (data-style = the look's number), the shared controls, and the settings of each look. */
   private bindStyle(): void {
     // One listener for every look tile: the tiles are rebuilt when the type changes, so a per-tile listener would be lost
@@ -273,11 +294,19 @@ export class Panel {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-style]');
       if (!btn) return;
       const look = Number(btn.dataset.style);
-      if (look === CHROME_FILTER || look === PRISMATIC_FILTER || look === LINED_FILTER || look === BLOOD_FILTER || look === AURA_FILTER || look === ECSTASY_FILTER || look === BLIGHT_FILTER || look === REDMET_FILTER || look === CONVULSIONS_FILTER || look === SHAKE_FILTER || look === SOFTWORD_FILTER || look === FUR_FILTER || look === CUMULUS_FILTER || look === ARANCIA_FILTER || look === ROCK_FILTER || look === BLEND_FILTER || look === CHROMA2_FILTER || look === VBRNT_FING_FILTER || look === GLASS_GREEN_FILTER || look === CANDY_FILTER || look === CABR_FILTER) {
+      this.activeTest = -1;
+      // A new effect starts from the plain picture: nothing from the one before stays on. Picking the lit one again only turns it off.
+      if (!btn.classList.contains('active')) {
+        const { emitOn, scanLevel, eqStyle, eqColour, eqOpacity, eqHeight, eqGain, eqSpace, eqSmooth } = this.params;
+        this.params = { ...withEffectsStart(), emitOn, scanLevel, eqStyle, eqColour, eqOpacity, eqHeight, eqGain, eqSpace, eqSmooth };
+        this.syncUiToParams();
+      }
+      this.showTestSettings();
+      if (isTreat(look) || look === CHROME_FILTER || look === FACET_FILTER || look === PRISMATIC_FILTER || look === LINED_FILTER || look === BLOOD_FILTER || look === AURA_FILTER || look === ECSTASY_FILTER || look === BLIGHT_FILTER || look === REDMET_FILTER || look === CONVULSIONS_FILTER || look === SHAKE_FILTER || look === SOFTWORD_FILTER || look === FUR_FILTER || look === CUMULUS_FILTER || look === ARANCIA_FILTER || look === ROCK_FILTER || look === BLEND_FILTER || look === CHROMA2_FILTER || look === GLASS_GREEN_FILTER || look === CANDY_FILTER || look === CABR_FILTER) {
         // CHROME, PRISMATIC, LINED, BLOOD SHADOW, AURA, ECSTASY, BLIGHT, REDMET, CONVULSIONS and SHAKE-MASK are standalone filters on the dots base. Picking one turns the others off,
         // and picking the one that is on turns it off.
-        const wasOn = look === CHROME_FILTER ? this.params.chromeOn : look === PRISMATIC_FILTER ? this.params.prismaticOn : look === LINED_FILTER ? this.params.linedOn : look === AURA_FILTER ? this.params.auraOn : look === ECSTASY_FILTER ? this.params.ecstasyOn : look === BLIGHT_FILTER ? this.params.blightOn : look === REDMET_FILTER ? this.params.redmetOn : look === CONVULSIONS_FILTER ? this.params.convulsionsOn : look === SHAKE_FILTER ? this.params.shakeOn : look === SOFTWORD_FILTER ? this.params.softwordOn : look === FUR_FILTER ? this.params.furOn : look === ARANCIA_FILTER ? this.params.aranciaOn : look === ROCK_FILTER ? this.params.rockOn : look === CUMULUS_FILTER ? this.params.cumulusOn : look === BLEND_FILTER ? this.params.blendOn : look === CHROMA2_FILTER ? this.params.chroma2On
-        : look === VBRNT_FING_FILTER ? this.params.vbrntFingOn : look === GLASS_GREEN_FILTER ? this.params.glassGreenOn : look === CANDY_FILTER ? this.params.candyOn : look === CABR_FILTER ? this.params.cabrOn : this.params.bloodOn;
+        const wasOn = isTreat(look) ? this.params.treat === look : look === CHROME_FILTER ? this.params.chromeOn : look === PRISMATIC_FILTER ? this.params.prismaticOn : look === LINED_FILTER ? this.params.linedOn : look === AURA_FILTER ? this.params.auraOn : look === ECSTASY_FILTER ? this.params.ecstasyOn : look === BLIGHT_FILTER ? this.params.blightOn : look === REDMET_FILTER ? this.params.redmetOn : look === CONVULSIONS_FILTER ? this.params.convulsionsOn : look === SHAKE_FILTER ? this.params.shakeOn : look === SOFTWORD_FILTER ? this.params.softwordOn : look === FUR_FILTER ? this.params.furOn : look === ARANCIA_FILTER ? this.params.aranciaOn : look === ROCK_FILTER ? this.params.rockOn : look === CUMULUS_FILTER ? this.params.cumulusOn : look === BLEND_FILTER ? this.params.blendOn : look === CHROMA2_FILTER ? this.params.chroma2On
+        : look === FACET_FILTER ? this.params.facetOn : look === GLASS_GREEN_FILTER ? this.params.glassGreenOn : look === CANDY_FILTER ? this.params.candyOn : look === CABR_FILTER ? this.params.cabrOn : this.params.bloodOn;
         this.params.style = 0;
         this.setFilter(wasOn ? null : look);
         this.syncStyleUi();
@@ -289,7 +318,7 @@ export class Panel {
       this.setFilter(null);
       this.params.style = Number(btn.dataset.style);
       // Every look starts with its colour on ORIGINAL when it is chosen; the dither types bring their own colours
-      const own = [13, 17, 18, 21].includes(this.params.style) ? LOOK_TONE_DEFAULTS[this.params.style] : null;
+      const own = [13, 17, 18, 21, 56].includes(this.params.style) ? LOOK_TONE_DEFAULTS[this.params.style] : null;
       this.setLook(own ? { colour: own.colour, ink: own.ink, paper: own.paper } : { colour: 0 });
       this.syncStyleUi();
       this.onParamsChangeCb(this.params);
@@ -384,7 +413,7 @@ export class Panel {
     grid.innerHTML = '';
     const row = document.createElement('div');
     row.className = 'look-cat-row';
-    for (const look of LOOK_CATEGORIES[this.lookCat].looks) {
+    for (const look of LOOK_CATEGORIES[this.lookCat]?.looks ?? []) {
       const b = document.createElement('button');
       b.className = 'mode-btn';
       b.type = 'button';
@@ -393,7 +422,21 @@ export class Panel {
       b.textContent = STYLE_NAMES[look];
       row.appendChild(b);
     }
+    // the recipe effects of this group sit after its looks
+    for (const name of LOOK_CATEGORIES[this.lookCat]?.tests ?? []) {
+      const i = Panel.TEST_LOOKS.findIndex((t) => t.name === name);
+      if (i < 0) continue;
+      const b = document.createElement('button');
+      b.className = 'mode-btn';
+      b.type = 'button';
+      b.dataset.test = String(i);
+      b.title = Panel.TEST_LOOKS[i].title;
+      b.textContent = name;
+      b.addEventListener('click', () => this.applyTestLook(i));
+      row.appendChild(b);
+    }
     grid.appendChild(row);
+    this.showTestSettings();
     document.querySelectorAll<HTMLButtonElement>('#look-dots [data-cat]').forEach((b) => {
       const on = Number(b.dataset.cat) === this.lookCat;
       b.classList.toggle('active', on);
@@ -407,6 +450,7 @@ export class Panel {
   private resetEffects(): void {
     this.params = { ...withEffectsStart(), emitOn: this.params.emitOn }; // RESET must not flip the emitters
     this.lookCat = 0;
+    this.activeTest = -1;
     this.showLookCat();
     this.syncUiToParams();
     this.onParamsChangeCb(this.params);
@@ -420,6 +464,12 @@ export class Panel {
         this.syncGlowPat();
         this.onParamsChangeCb(this.params);
       });
+    });
+    document.getElementById('glow-switch')?.addEventListener('click', () => {
+      const on = this.params.glow.glowPat > 0;
+      this.params.glow = { ...this.params.glow, glowPat: on ? 0 : this.glowLast };
+      this.syncGlowPat();
+      this.onParamsChangeCb(this.params);
     });
   }
 
@@ -444,15 +494,202 @@ export class Panel {
     const top = document.querySelector<HTMLButtonElement>('#effects-box [data-top].active')?.dataset.top ?? 'effect';
     // STACK shows only the glow group: the effect sub-tabs are for EFFECT
     const cats = document.getElementById('fx-cats');
-    if (cats) cats.hidden = top === 'stack';
+    if (cats) cats.hidden = top !== 'effect';
     const current = document.querySelector<HTMLButtonElement>('#fx-cats .look-dot.active')?.dataset.ecat ?? '0';
     document.querySelectorAll<HTMLElement>('.ecat-panel').forEach((p) => {
-      p.hidden = top === 'stack' ? p.dataset.ecat !== 'stack' : p.dataset.ecat !== current;
+      p.hidden = top !== 'effect' ? p.dataset.ecat !== top : p.dataset.ecat !== current;
     });
+    this.showTestSettings();
   }
 
   /** FINISH: the segmented buttons: how the glow joins the picture (data-mixmode) and which grade (data-lut). */
-  private static readonly FINISH_SEGS = [['mixmode', 'mixMode'], ['lut', 'lutId']] as const;
+  private static readonly FINISH_SEGS = [['mixmode', 'mixMode'], ['lut', 'lutId'], ['blur', 'blurMode']] as const;
+
+  /** TEST looks: effects under test. Each starts from every effect off, then sets its recipe (docs/effect-library/recipes/). */
+  static readonly TEST_LOOKS: { name: string; title: string; set: (p: Params) => Params }[] = [
+    {
+      name: 'MONO RED', title: 'TEST (recipe mono-red): smooth grey tones with a red light from one side, red in the shadows, fine grain. Works on any picture with clear light and shadow',
+      set: (p) => ({
+        ...p, style: 0, lutOn: true, redLightOn: true, grainOn: true, blueGrainOn: true,
+        fx: { ...p.fx, gamma: 0.6, contrast: 0.6 },
+        finish: { ...p.finish, lutId: 6, lutAmount: 1, redAngle: 315, redAmount: 1, redSize: 0.7, redShadow: 0.08, redGrey: 1 },
+        surface: { ...p.surface, grainAmount: 0.2, grainSize: 0.2 },
+      }),
+    },
+    {
+      name: 'RED GLASS', title: 'TEST (recipe red-glass): glossy red-orange glass look with glitter',
+      set: (p) => ({
+        ...p, style: 0, candyOn: true, holoOn: true, duoOn: true, grainOn: true, blueGrainOn: true, glitterOn: true,
+        candy: { ...p.candy, tone: 0.05, gloss: 0.85, glow: 0 },
+        fx: { ...p.fx, gamma: 0.5, saturation: 1.7 },
+        surface: { ...p.surface, holoAmount: 0.15, holoSpeed: 0.2, duoAmount: 0.9, duoShadow: '#0d0303', duoLight: '#f05a22', grainAmount: 0.35, grainSize: 0.2 },
+        finish: { ...p.finish, glitterAmount: 0.6, glitterDensity: 0.6 },
+        glow: { ...p.glow, glowPat: 0 },
+      }),
+    },
+    {
+      name: 'TWO TONE', title: 'TEST (recipe two-tone): the subject in two colours, indigo shadows and pink lights, with fine grain, on the studio canvas, which stays untouched',
+      set: (p) => ({
+        ...p, style: 0, duoOn: true, grainOn: true, blueGrainOn: true,
+        fx: { ...p.fx, gamma: 0.7 },
+        surface: { ...p.surface, duoAmount: 1, duoShadow: '#3a22c8', duoLight: '#f4bfca', grainAmount: 0.3, grainSize: 0.12 },
+        finish: { ...p.finish, duoSubject: 1 },
+      }),
+    },
+    {
+      name: 'RING GRID', title: 'TEST (recipe ring-grid): a grid of hollow rings, the stroke thicker where the picture is brighter, in a dark-to-light green ramp with an orange tint on the rim',
+      set: (p) => ({
+        ...p, style: 1,
+        ss: { ...p.ss, hSource: 0, hShape: 8, hAngle: 0, hGain: 0.1, hEdge: 0.3, hContrast: 0.6, hGreen: 0.8, hYellow: 0.2, hWhite: 0.1, hGrey: 0.15 },
+        looks: { ...p.looks, '1': { ...(p.looks['1'] ?? {}), cell: 5, colour: 2, ink: '#eef0dc', paper: '#303f1b' } },
+      }),
+    },
+    {
+      name: 'BEAD TILES', title: 'TEST (recipe bead-tiles): a mosaic of small square beads in the picture colours, each with a bevelled edge and a bright spot, like a diamond painting',
+      set: (p) => ({
+        ...p, style: 8,
+        ss: { ...p.ss, yBevel: 0.22, yGloss: 0.5, yShine: 0.7, yGap: 0.04, yLevels: 32, yPalette: 0, yCells: 70 },
+        looks: { ...p.looks, '8': { ...(p.looks['8'] ?? {}), cell: 7, gap: 0 } },
+      }),
+    },
+    {
+      name: 'STITCH', title: 'TEST (recipe stitch): a cross-stitch in every cell, in the picture colours, on cream cloth with a small hole at each corner, like embroidery',
+      set: (p) => ({
+        ...p, style: 52,
+        ss: { ...p.ss, tWidth: 0.6, tLevels: 8, tVariety: 1, tBg: 0.06 },
+        looks: { ...p.looks, '52': { ...(p.looks['52'] ?? {}), cell: 12, gap: 0 } },
+      }),
+    },
+    {
+      name: 'GLOW BEADS', title: 'TEST (recipe glow-beads): a mosaic of glossy woven beads in the picture colours, snapped to a rich palette of blues, lavenders, pinks, oranges, yellows and reds, with a soft violet glow around the light and fine grain',
+      set: (p) => ({
+        ...p, style: 53, bloomOn: true, haloOn: true, grainOn: true, blueGrainOn: true,
+        ss: { ...p.ss, gWeave: 1, gSat: 1.3, gGloss: 0.4, gShine: 0.3, gGap: 0.05 },
+        looks: { ...p.looks, '53': { ...(p.looks['53'] ?? {}), cell: 7, gap: 0 } },
+        glow: { ...p.glow, threshold: 0.65, bloomAmount: 0.6, bloomRadius: 0.35, haloAmount: 0.9, haloSize: 0.8, haloTint: '#6a5cf0' },
+        surface: { ...p.surface, grainAmount: 0.12, grainSize: 0.15 },
+      }),
+    },
+    {
+      name: 'CONTOUR LINES', title: 'TEST (recipe contour-lines): wavy lines like a topographic map of the picture, bending round the light and taking the picture colours',
+      set: (p) => ({
+        ...p, style: 0,
+        finish: { ...p.finish, duoSubject: 1, contourAmount: 1, contourScale: 0.6, contourWarp: 0.3, contourThick: 0.5, contourLevels: 8 },
+      }),
+    },
+    {
+      name: 'LINE HALFTONE', title: 'TEST (recipe line-halftone): ruled lines across the picture, each as wide as the picture is bright at that spot (never thinner than a hairline), ink on a paper colour you choose, with grain',
+      set: (p) => ({
+        ...p, style: 0,
+        finish: { ...p.finish, lhAmount: 1, lhPitch: 0.65, lhHair: 0.06, lhGrain: 0.5, lhTone: 2, lhPaper: '#d3e26d', lhInk: '#16180f' },
+      }),
+    },
+    {
+      name: 'NODE MAP', title: 'TEST (recipe node-map): the picture in its true colours, with thin boxes, links, nodes and number labels drawn over it. The boxes are frosted glass: the picture under each box is blurred. The layer is a 2D drawing, not the particles',
+      set: (p) => ({
+        ...p, style: 0, grainOn: true, blueGrainOn: true, bloomOn: true, haloOn: true, hudOn: true,
+        surface: { ...p.surface, grainAmount: 0.12, grainSize: 0.15 },
+        glow: { ...p.glow, threshold: 0.7, bloomAmount: 0.3, bloomRadius: 0.35, haloAmount: 0.35, haloSize: 0.5, haloTint: '#c8d4e4' },
+        hud: { boxes: 9, windows: 2, links: 0.6, reveal: 1, blur: 0.5, line: 0.6, seed: 1, colour: '#f2f2f0' },
+      }),
+    },
+    {
+      name: 'BRICKS', title: 'TEST (recipe bricks): the picture built from toy bricks, single tiles and random bigger bricks joined from neighbouring cells of one colour, with studs, in a bright brick palette, with the field left blank. Its own settings: BRICKS, STUD, SHUFFLE, EMPTY FIELD, PALETTE and the CELL size',
+      set: (p) => ({
+        ...p, style: 54,
+        looks: { ...p.looks, '54': { ...(p.looks['54'] ?? {}), cell: 16, gap: 0 } },
+      }),
+    },
+    {
+      name: 'BLOCK MOSAIC', title: 'TEST (recipe block-mosaic): the picture rebuilt from a coarse grid on grey paper: the subject as round black ink, with flat blue, orange and yellow blocks, discs and thin ticks where it has detail',
+      set: (p) => ({
+        ...p, style: 0,
+        finish: { ...p.finish, cbAmount: 1, cbCells: 1, cbBlocks: 1, cbGrain: 0.6, cbPaper: '#e6e4de', cbDetail: 0.35, cbLight: 0.5, cbEdge: 0.8, cbHue: 0.85, cbRound: 0 },
+      }),
+    },
+    {
+      name: 'POINT MELT', title: 'TEST (recipe point-melt): black shapes on a pale field with a lime edge. Dots and rings sit along the outlines, and right of a moving front the shapes melt into lime. Best on a bold word or logo',
+      set: (p) => ({
+        ...p, style: 0, paperOn: true, softOn: true, outlineOn: true,
+        finish: { ...p.finish, paperAmount: 1, paperTint: '#dbf2f9', softAmount: 1, meltAmount: 1, meltFront: 0.55, meltSoft: 0.5, meltSize: 0.5, meltSweep: 0, limeAmount: 1, meltTones: 0, meltDetail: 0.5, meltField: 0 },
+        outline: { gap: 0.5, size: 0.65, rings: 0.35, handles: 0.5, colour: '#0d0f0c', line: 0 },
+      }),
+    },
+    {
+      name: 'TILE PATTERNS', title: 'TEST (recipe tile-patterns): the picture as a wall of blue and white tiles: the light of the picture picks the pattern of each tile, from solid blue through ten patterns of less and less blue to blank white. Its own settings: CELLS, COLOURS, BLUE FOLLOWS, BLUE AMOUNT, VARIATION, GROUT, GLAZE',
+      set: (p) => ({
+        ...p, style: 55,
+        looks: { ...p.looks, '55': { ...(p.looks['55'] ?? {}), cell: 16, gap: 0 } },
+      }),
+    },
+    {
+      name: 'CAPILLARY', title: 'TEST (recipe capillary): the picture drawn only with red capillary veins on a flat field: the light of the picture sets the veins (solid red in the heaviest, a net of veins in the middle, none in the lightest). Two colours: BACKGROUND and VEINS',
+      set: (p) => ({
+        ...p, style: 0,
+        finish: { ...p.finish, vnAmount: 1, vnScale: 0.5, vnReach: 0.5, vnTone: 2, vnField: '#9ecbff', vnVein: '#ff1a00' },
+      }),
+    },
+    {
+      name: 'GLYPH STACK', title: 'TEST (recipe glyph-stack): a layer on top of the current look: small white marks (bars, slashes, dots, blocks) on the subject only, along its edges and highlights like ASCII, with a soft white glow. The background is left alone. It keeps the look you have chosen underneath',
+      set: (p) => ({
+        ...p,
+        finish: { ...p.finish, gsAmount: 1, gsCells: 0.5, gsDensity: 0.75, gsDetail: 0.5, gsGlow: 0.5, gsSpread: 0.4, gsColour: '#ffffff' },
+      }),
+    },
+  ];
+
+  /** The settings that belong to the test look in use show under the tiles. */
+  private showTestSettings(): void {
+    const onEffect = (document.querySelector<HTMLButtonElement>('#effects-box [data-top].active')?.dataset.top ?? 'effect') === 'effect';   // not in STACK or FINISH
+    ['test-monored-settings', null, 'test-twotone-settings', 'test-ringgrid-settings', 'test-bead-settings', 'test-stitch-settings', null, 'test-contour-settings', 'test-linehalf-settings', 'test-nodemap-settings', null, 'test-blocks-settings', 'test-pointmelt-settings', null, 'test-capillary-settings', 'test-glyph-settings'].forEach((id, i) => {
+      const box = id ? document.getElementById(id) : null;
+      if (box) box.hidden = !(this.activeTest === i && this.testInGroup(i) && onEffect);
+    });
+    this.markTests();
+  }
+
+  /** A recipe effect shows its own settings only while its group is the one on screen. */
+  private testInGroup(i: number): boolean {
+    return LOOK_CATEGORIES[this.lookCat]?.tests?.includes(Panel.TEST_LOOKS[i].name) ?? false;
+  }
+
+  /** The recipe effect in use is lit in its group, like a chosen look. */
+  private markTests(): void {
+    document.querySelectorAll<HTMLButtonElement>('#style-grid [data-test]').forEach((b) => {
+      const on = Number(b.dataset.test) === this.activeTest;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  private applyTestLook(i: number): void {
+    this.activeTest = i;
+    this.params = Panel.TEST_LOOKS[i].set({ ...withEffectsStart(), emitOn: this.params.emitOn, scanLevel: this.params.scanLevel });
+    this.syncUiToParams();
+    this.showTestSettings();
+    this.onParamsChangeCb(this.params);
+  }
+
+  /** Colour pickers: data-cpath is a dotted path to a hex string in the settings, for example finish.lhPaper. */
+  private bindColourPaths(): void {
+    document.querySelectorAll<HTMLInputElement>('input[type="color"][data-cpath]').forEach((el) => {
+      el.addEventListener('input', () => {
+        const [a, b] = (el.dataset.cpath ?? '').split('.');
+        if (!a || !b) return;
+        (this.params as unknown as Record<string, Record<string, string>>)[a][b] = el.value;
+        this.onParamsChangeCb(this.params);
+      });
+    });
+  }
+
+  private syncColourPaths(): void {
+    document.querySelectorAll<HTMLInputElement>('input[type="color"][data-cpath]').forEach((el) => {
+      const [a, b] = (el.dataset.cpath ?? '').split('.');
+      const v = a && b ? (this.params as unknown as Record<string, Record<string, string>>)[a]?.[b] : undefined;
+      if (v) el.value = v;
+      el.dispatchEvent(new Event('sync'));
+    });
+  }
 
   private bindFinishSegs(): void {
     for (const [attr, key] of Panel.FINISH_SEGS) {
@@ -478,6 +715,8 @@ export class Panel {
     document.querySelectorAll<HTMLButtonElement>('[data-glowpat]').forEach((b) => {
       b.classList.toggle('active', Number(b.dataset.glowpat) === this.params.glow.glowPat);
     });
+    if (this.params.glow.glowPat > 0) this.glowLast = this.params.glow.glowPat;
+    document.getElementById('glow-switch')?.classList.toggle('active', this.params.glow.glowPat > 0);
   }
 
   /** BITMAP layer: the mode buttons. The layer sits over the finished picture, after every other effect. */
@@ -534,16 +773,90 @@ export class Panel {
     this.params.cumulusOn = look === CUMULUS_FILTER;
     this.params.blendOn = look === BLEND_FILTER;
     this.params.chroma2On = look === CHROMA2_FILTER;
-    this.params.vbrntFingOn = look === VBRNT_FING_FILTER;
     this.params.glassGreenOn = look === GLASS_GREEN_FILTER;
     this.params.candyOn = look === CANDY_FILTER;
+    this.params.facetOn = look === FACET_FILTER;
     this.params.cabrOn = look === CABR_FILTER;
+    this.params.treat = look !== null && isTreat(look) ? look : 0;
+  }
+
+  /**
+   * Renders the per-look settings from STYLE_SETTINGS (src/core/styles.ts), one block per look.
+   * HALFTONE and MOSAIC keep their hand-written blocks in index.html, so their keys are skipped here.
+   */
+  private buildSchemaSettings(): void {
+    const host = document.getElementById('schema-settings');
+    if (!host) return;
+    const skip = new Set([1, 2]);
+    const looks = [...new Set(STYLE_SETTINGS.flatMap((x) => x.styles))].filter((st) => !skip.has(st));
+    for (const st of looks) {
+      const block = document.createElement('div');
+      block.dataset.schemaLook = String(st);
+      block.hidden = true;
+      const items = STYLE_SETTINGS.filter((x) => x.styles.includes(st));
+      for (const it of items) {
+        const row = document.createElement('div');
+        row.className = 'slider-group';
+        if (it.kind === 'seg') {
+          const lab = document.createElement('span');
+          lab.textContent = it.label;
+          lab.title = it.title;
+          row.appendChild(lab);
+          const grp = document.createElement('div');
+          grp.className = 'seg';
+          it.options.forEach((opt, i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mode-btn';
+            btn.textContent = opt;
+            btn.dataset.ssk = it.key;
+            btn.dataset.ssv = String(i);
+            grp.appendChild(btn);
+          });
+          row.appendChild(grp);
+        } else {
+          const id = `sl-ss-${it.key}`;
+          const lab = document.createElement('label');
+          lab.htmlFor = id;
+          lab.title = it.title;
+          lab.textContent = it.label;
+          const input = document.createElement('input');
+          input.type = 'range';
+          input.id = id;
+          input.dataset.path = `ss.${it.key}`;
+          input.min = String(it.min);
+          input.max = String(it.max);
+          input.step = String(it.step);
+          const out = document.createElement('output');
+          row.append(lab, input, out);
+        }
+        block.appendChild(row);
+      }
+      host.appendChild(block);
+    }
+  }
+
+  private syncSchemaSettings(): void {
+    const st = this.params.style;
+    document.querySelectorAll<HTMLElement>('[data-schema-look]').forEach((el) => {
+      el.hidden = !(Number(el.dataset.schemaLook) === st && this.params.treat === 0 && !this.params.chromeOn && !this.params.facetOn);
+    });
   }
 
   private syncStyleUi(): void {
     const st = this.params.style;
     const chromeBox = document.getElementById('chrome-settings');
     if (chromeBox) chromeBox.hidden = !this.params.chromeOn;
+    // the six picture treatments each have their own sliders; HALFTONE has its own block too
+    for (const id of [44, 45, 46, 47, 48, 49, 50, 51]) {
+      const box = document.getElementById(`treat-${id}-settings`);
+      if (box) box.hidden = this.params.treat !== id;
+    }
+    const mosBox = document.getElementById('mosaic-settings');
+    if (mosBox) mosBox.hidden = !(this.params.style === 2 && this.params.treat === 0);
+    this.syncSchemaSettings();
+    const halfBox = document.getElementById('halftone-settings');
+    if (halfBox) halfBox.hidden = !(this.params.style === 1 && this.params.treat === 0);
     const prismBox = document.getElementById('prismatic-settings');
     if (prismBox) prismBox.hidden = !this.params.prismaticOn;
     const linedBox = document.getElementById('lined-settings');
@@ -562,8 +875,6 @@ export class Panel {
     if (blendBox) blendBox.hidden = !this.params.blendOn;
     const chroma2Box = document.getElementById('chroma2-settings');
     if (chroma2Box) chroma2Box.hidden = !this.params.chroma2On;
-    const vbrntFingBox = document.getElementById('vbrnt-fing-settings');
-    if (vbrntFingBox) vbrntFingBox.hidden = !this.params.vbrntFingOn;
     const ggBox = document.getElementById('glass-green-settings');
     if (ggBox) ggBox.hidden = !this.params.glassGreenOn;
     const cdBox = document.getElementById('candy-settings');
@@ -584,10 +895,11 @@ export class Panel {
     if (convBox) convBox.hidden = !this.params.convulsionsOn;
     const softBox = document.getElementById('softword-settings');
     if (softBox) softBox.hidden = !this.params.softwordOn;
-    const filtersOn = this.params.chromeOn || this.params.prismaticOn || this.params.linedOn || this.params.bloodOn || this.params.auraOn || this.params.ecstasyOn || this.params.blightOn || this.params.redmetOn || this.params.convulsionsOn || this.params.shakeOn || this.params.softwordOn || this.params.furOn || this.params.cumulusOn || this.params.aranciaOn || this.params.rockOn || this.params.blendOn || this.params.chroma2On || this.params.vbrntFingOn || this.params.glassGreenOn || this.params.candyOn || this.params.cabrOn;
+    const filtersOn = this.params.treat > 0 || this.params.chromeOn || this.params.facetOn || this.params.prismaticOn || this.params.linedOn || this.params.bloodOn || this.params.auraOn || this.params.ecstasyOn || this.params.blightOn || this.params.redmetOn || this.params.convulsionsOn || this.params.shakeOn || this.params.softwordOn || this.params.furOn || this.params.cumulusOn || this.params.aranciaOn || this.params.rockOn || this.params.blendOn || this.params.chroma2On || this.params.glassGreenOn || this.params.candyOn || this.params.cabrOn;
     document.querySelectorAll<HTMLButtonElement>('[data-style]').forEach((b) => {
       const look = Number(b.dataset.style);
-      const on = look === CHROME_FILTER ? this.params.chromeOn
+      const on = isTreat(look) ? this.params.treat === look
+        : look === CHROME_FILTER ? this.params.chromeOn
         : look === PRISMATIC_FILTER ? this.params.prismaticOn
         : look === LINED_FILTER ? this.params.linedOn
         : look === AURA_FILTER ? this.params.auraOn
@@ -604,7 +916,7 @@ export class Panel {
         : look === CUMULUS_FILTER ? this.params.cumulusOn
         : look === BLEND_FILTER ? this.params.blendOn
         : look === CHROMA2_FILTER ? this.params.chroma2On
-        : look === GLASS_GREEN_FILTER ? this.params.glassGreenOn
+        : look === FACET_FILTER ? this.params.facetOn : look === GLASS_GREEN_FILTER ? this.params.glassGreenOn
         : look === CANDY_FILTER ? this.params.candyOn
         : look === CABR_FILTER ? this.params.cabrOn
         : look === st && !filtersOn;
@@ -671,7 +983,6 @@ export class Panel {
           const newVal = !this.params[field];
           (this.params[field] as boolean) = newVal;
           btn.classList.toggle('active', newVal);
-          this.syncEmitUi();
           this.onParamsChangeCb(this.params);
         }
       });
@@ -775,7 +1086,7 @@ export class Panel {
       if (s) s.summary.textContent = text;
     };
     const sweep = p.scan ? (SCAN_CYCLE.find((c) => c.id === p.scanMode)?.name ?? 'SWEEP') : 'OFF';
-    const push = p.track ? (p.trackStyle === 'old' ? 'STRONG' : 'GENTLE') : 'OFF';
+    const push = p.track ? { old: 'STRONG', soft: 'GENTLE', swirl: 'SWIRL', pull: 'PULL', ripple: 'RIPPLE', scatter: 'SCATTER' }[p.trackStyle] : 'OFF';
     set('reactions', `SWEEP ${sweep} · PUSH ${push}`);
     set('surface', p.meshOn ? 'MESH' : 'OFF');
     const fxNames = ['OFF', 'STARDUST', 'BREAKDOWN', 'DISAPPEAR', 'COSMIC'];
@@ -824,11 +1135,6 @@ export class Panel {
   }
 
   /** EMITTERS off greys out its sliders. */
-  private syncEmitUi(): void {
-    document.querySelectorAll<HTMLInputElement>('#emit-panel input[type="range"]').forEach((i) => {
-      i.disabled = !this.params.emitOn;
-    });
-  }
 
   // Refresh button next to SCAN: cycles through the scan styles and turns scanning on
   /** SWEEP STYLE: one chip per style, always visible. Picking one also turns the sweep on. */
@@ -933,24 +1239,6 @@ export class Panel {
     });
   }
 
-  /** Help popover: the keyboard shortcuts. Closes on a second click or a click outside it. */
-  private bindHelp(): void {
-    const btn = document.getElementById('help-btn');
-    const pop = document.getElementById('help-pop');
-    if (!btn || !pop) return;
-    const set = (open: boolean) => {
-      pop.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-    };
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      set(pop.hidden);
-    });
-    document.addEventListener('click', (e) => {
-      if (!pop.hidden && !pop.contains(e.target as Node)) set(false);
-    });
-  }
-
   private bindActions(onNext: () => void, onToggleLight: () => void, onOpenAdd: () => void): void {
     const btnNext = document.getElementById('btn-next');
     btnNext?.addEventListener('click', onNext);
@@ -960,14 +1248,15 @@ export class Panel {
 
     const btnAdd = document.getElementById('btn-add-pictures');
     btnAdd?.addEventListener('click', onOpenAdd);
-  }
 
-  /** The 3D button on the canvas: drag turns the picture in any direction, wheel moves through it. */
-  private bindThreeD(): void {
-    document.getElementById('threed-btn')?.addEventListener('click', () => {
-      this.params.threeD = !this.params.threeD;
-      this.syncUiToParams();
-      this.onParamsChangeCb(this.params);
+    // Header buttons that were bound in the removed help popover: COPY ALL VALUES and the download links
+    const copy = document.getElementById('copy-btn');
+    copy?.addEventListener('click', () => {
+      void navigator.clipboard.writeText(JSON.stringify(this.params, null, 2)).then(
+        () => (copy.dataset.tip = 'COPIED'),
+        () => (copy.dataset.tip = 'COPY BLOCKED'),
+      );
+      setTimeout(() => (copy.dataset.tip = 'COPY ALL VALUES'), 1500);
     });
   }
 
@@ -994,7 +1283,7 @@ export class Panel {
 
   private syncUiToParams(): void {
     // Toggles
-    const toggleKeys: (keyof Params)[] = ['track', 'scan', 'panMode', 'floatOn', 'emitOn', 'trails', 'bloomOn', 'haloOn', 'vhsOn', 'glitchOn', 'glitchBeat', 'holoOn', 'cloudOn', 'meshOn', 'caOn', 'vignetteOn', 'paperOn', 'softOn', 'tentOn', 'streakOn', 'hdrOn', 'lutOn', 'blueGrainOn', 'stackOn', 'stackWords'];
+    const toggleKeys: (keyof Params)[] = ['track', 'scan', 'panMode', 'floatOn', 'emitOn', 'trails', 'grainOn', 'bloomOn', 'haloOn', 'vhsOn', 'glitchOn', 'glitchBeat', 'holoOn', 'cloudOn', 'meshOn', 'caOn', 'vignetteOn', 'paperOn', 'softOn', 'tentOn', 'streakOn', 'hdrOn', 'lutOn', 'blueGrainOn', 'dofOn', 'glitterOn', 'redLightOn', 'stackOn', 'stackWords'];
     toggleKeys.forEach((key) => {
       const btn = document.querySelector<HTMLButtonElement>(`[data-toggle="${key}"]`);
       if (btn) btn.classList.toggle('active', Boolean(this.params[key]));
@@ -1007,12 +1296,12 @@ export class Panel {
     this.syncEffects();
     this.syncBitmode();
     this.syncStyleUi();
-    this.syncEmitUi();
     this.updateSummaries();
     this.pads.forEach((p) => p.sync());
     this.syncMotionFx();
     this.syncGlowPat();
     this.syncFinishSegs();
+    this.syncColourPaths();
     this.syncSurface();
     const tint = document.getElementById('in-halo-tint') as HTMLInputElement | null;
     if (tint) tint.value = this.params.glow.haloTint;
@@ -1023,13 +1312,8 @@ export class Panel {
     this.syncPresets();
 
     document.querySelectorAll<HTMLButtonElement>('[data-trackstyle]').forEach((b) => b.classList.toggle('active', b.dataset.trackstyle === this.params.trackStyle));
-    const threed = document.getElementById('threed-btn');
-    threed?.classList.toggle('on', this.params.threeD);
-    threed?.setAttribute('aria-pressed', String(this.params.threeD));
     // PAN icon shows when the cursor turn is on
     document.getElementById('pan-icon')?.classList.toggle('on', this.params.panMode && this.params.panAmount > 0);
-    // HOVER off disables HARSH and SOFT
-    document.querySelectorAll<HTMLButtonElement>('[data-trackstyle]').forEach((b) => (b.disabled = !this.params.track));
 
     // Scan style label
     // A saved RADAR or LINES style falls back to SWEEP
@@ -1041,6 +1325,7 @@ export class Panel {
     document.querySelectorAll<HTMLButtonElement>('[data-mlook]').forEach((b) => {
       b.classList.toggle('active', Number(b.dataset.mlook) === this.params.musicLook);
     });
+    document.querySelectorAll<HTMLButtonElement>('[data-eqc]').forEach((b) => b.classList.toggle('active', Number(b.dataset.eqc) === this.params.eqColour));
     document.querySelectorAll<HTMLButtonElement>('[data-eq]').forEach((b) => {
       b.classList.toggle('active', Number(b.dataset.eq) === this.params.eqStyle);
     });

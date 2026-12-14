@@ -71,7 +71,8 @@ export function sampleLite(
   depthFull: Float32Array | null,
   dw: number,
   dh: number,
-  count: number
+  count: number,
+  bake?: (rgba: Uint8ClampedArray, w: number, h: number) => Uint8ClampedArray
 ): LiteSample {
   const sw = img.width;
   const sh = img.height;
@@ -84,7 +85,9 @@ export function sampleLite(
   cv.height = h;
   const ctx = cv.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0, w, h);
-  const rgba = ctx.getImageData(0, 0, w, h).data;
+  const raw = ctx.getImageData(0, 0, w, h).data;
+  // a filter (FACET) bakes its look into the picture pixels here, before the dots are sampled
+  const rgba = bake ? bake(raw, w, h) : raw;
 
   // Depth comes in at picture size (from the estimator); sample it down to the working size
   const depth = new Float32Array(w * h);

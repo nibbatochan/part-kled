@@ -12,7 +12,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const fails = [];
 const check = (ok, msg) => { if (!ok) { fails.push(msg); console.error('FAIL', msg); } else console.log('ok  ', msg); };
 
-const PASSES = ['caOn', 'paperOn', 'softOn', 'streakOn'];   // vignetteOn is checked over the paper field: on a black field it has nothing to darken
+const PASSES = ['caOn', 'paperOn', 'softOn', 'streakOn', 'glitterOn', 'redLightOn'];   // vignetteOn is checked over the paper field: on a black field it has nothing to darken
 const MOVE = 0.05;   // mean abs pixel change (0..255) that counts as "the pass did something"
 const SAME = 0.02;   // and as "the frame is back"
 
@@ -42,7 +42,7 @@ try {
   };
   await still();
   await page.waitForTimeout(3000); // let the picture settle before the first shot
-  await page.click('[data-top="stack"]');
+  await page.click('[data-top="finish"]');
 
   // freeze the app loop and draw at a fixed time, so equal settings give equal pixels
   await page.evaluate(() => { window.__app.paused = true; });
@@ -76,7 +76,7 @@ try {
     await click(`[data-toggle="${k}"]`);
     check(await flag(k) === true, `${k}: toggle sets the flag`);
     const on = await snap(`on-${k}`);
-    check((await diff(base, on)) > MOVE, `${k}: changes the canvas`);
+    check((await diff(base, on)) > (k === 'glitterOn' ? 0.002 : MOVE), `${k}: changes the canvas`);   // sparse specks move the mean very little
     await click(`[data-toggle="${k}"]`);
     check((await diff(base, await snap())) < SAME, `${k}: off again restores the frame`);
   }
@@ -121,7 +121,7 @@ try {
   await setParam('bloomOn', false);
   await click('[data-toggle="lutOn"]');
   await warm();                      // the atlas loads on the first frame that wants it
-  for (let id = 1; id <= 7; id++) {
+  for (let id = 1; id <= 8; id++) {
     await click(`[data-lut="${id}"]`);
     check((await diff(base, await snap(`lut-${id}`))) > MOVE, `grade ${id}: changes the frame`);
   }
@@ -145,22 +145,50 @@ try {
   check((await diff(grain, await snap())) < SAME, 'blue grain: off again restores the hash grain');
   await setParam('grainOn', false);
 
+  // R4: blur family and depth of field
+  for (const m of [1, 2, 3]) {
+    await click(`[data-blur="${m}"]`);
+    const d = await diff(base, await snap(`blur-${m}`));
+    check(d > MOVE, `blur mode ${m}: changes the frame (change ${d.toFixed(3)})`);
+  }
+  await click('[data-blur="0"]');
+  check((await diff(base, await snap())) < SAME, 'blur OFF restores the frame');
+  await click('[data-toggle="dofOn"]');
+  const dof = await snap('dof-focus-half');
+  check((await diff(base, dof)) > MOVE, 'depth of field: changes the frame');
+  await setParam('finish.dofFocus', 0.1);
+  const dofNear = await snap('dof-focus-low');
+  await setParam('finish.dofFocus', 0.9);
+  const dofFar = await snap('dof-focus-high');
+  check((await diff(dofNear, dofFar)) > MOVE, 'depth of field: moving the focus changes what is sharp');
+  await setParam('finish.dofAmount', 0);
+  check((await diff(base, await snap())) < SAME, 'depth of field at amount 0 leaves the frame alone');
+  await setParam('finish.dofAmount', 0.5);
+  await setParam('finish.dofFocus', 0.5);
+  const glErr = await page.evaluate(() => { const l = window.__app.engine.lite; return [l.gl.getError(), l.gl.getParameter(l.gl.BLEND_EQUATION_RGB) === l.gl.FUNC_ADD]; });
+  check(glErr[0] === 0 && glErr[1] === true, `depth draw leaves GL clean (error ${glErr[0]}, blend equation restored ${glErr[1]})`);
+  await click('[data-toggle="dofOn"]');
+  check((await diff(base, await snap())) < SAME, 'depth of field: off again restores the frame');
+  check(await page.evaluate(() => window.__app.engine.lite.post.depthT === null), 'depth of field off: the depth target is freed');
+
   // all on, resize, all off
-  for (const k of [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn']) await click(`[data-toggle="${k}"]`);
+  for (const k of [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn', 'dofOn']) await click(`[data-toggle="${k}"]`);
   await setParam('bloomOn', true);
+  await click('[data-blur="3"]');
   await snap('all-on');
   await page.setViewportSize({ width: 1000, height: 700 });
   await snap('all-on-resized');
   await page.setViewportSize({ width: 1440, height: 900 });
   await setParam('bloomOn', false);
-  for (const k of [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn']) await click(`[data-toggle="${k}"]`);
+  await click('[data-blur="0"]');
+  for (const k of [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn', 'dofOn']) await click(`[data-toggle="${k}"]`);
   await still();
   check((await diff(base, await snap())) < SAME, 'all on, resized, all off: frame is back');
 
   // EFFECTS RESET turns every pass off
   for (const k of [...PASSES, 'vignetteOn']) await click(`[data-toggle="${k}"]`);
   await page.evaluate(() => document.getElementById('effects-reset').click());
-  const left = await page.evaluate((ks) => ks.filter((k) => window.__app.params[k]), [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn']);
+  const left = await page.evaluate((ks) => ks.filter((k) => window.__app.params[k]), [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn', 'dofOn']);
   check(left.length === 0, `EFFECTS RESET turns every finish pass off${left.length ? ' (still on: ' + left.join(', ') + ')' : ''}`);
   await page.evaluate(() => { window.__app.paused = true; });
 
@@ -171,7 +199,7 @@ try {
     requestAnimationFrame(tick);
   }));
   const off = await frameMs();
-  for (const k of [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn']) await click(`[data-toggle="${k}"]`);
+  for (const k of [...PASSES, 'vignetteOn', 'tentOn', 'hdrOn', 'lutOn', 'dofOn']) await click(`[data-toggle="${k}"]`);
   await setParam('bloomOn', true);
   const allOn = await frameMs();
   console.log(`frame time: all off ${off.toFixed(1)} ms, all on ${allOn.toFixed(1)} ms (this machine, test browser)`);
@@ -182,7 +210,7 @@ try {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.goto('http://localhost:5203/');
   await phone.waitForFunction(() => window.__app && window.__app.engine.lite.sample, null, { timeout: 90000 });
-  await phone.click('[data-top="stack"]');
+  await phone.click('[data-top="finish"]');
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   check(!wide, 'phone 390 px: no horizontal scroll with the finish block open');
   await phone.locator('[data-toggle="streakOn"]').scrollIntoViewIfNeeded();

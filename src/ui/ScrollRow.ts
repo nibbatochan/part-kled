@@ -30,7 +30,7 @@ export function scrollRow(row: HTMLElement): void {
   next.addEventListener('click', () => row.scrollBy({ left: row.clientWidth * 0.8, behavior: 'smooth' }));
   row.addEventListener('scroll', update);
 
-  // Mouse drag scrolls the row, and the wheel moves it sideways. A drag that moved does not also click a tile.
+  // Mouse drag scrolls the row (the wheel keeps scrolling the page). A drag that moved does not also click a tile.
   let drag: { x: number; left: number } | null = null;
   let moved = false;
   row.addEventListener('pointerdown', (e) => {
@@ -54,11 +54,6 @@ export function scrollRow(row: HTMLElement): void {
     e.preventDefault();
     moved = false;
   }, true);
-  row.addEventListener('wheel', (e) => {
-    if (row.scrollWidth <= row.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-    row.scrollLeft += e.deltaY;
-    e.preventDefault();
-  }, { passive: false });
   new ResizeObserver(update).observe(row);
   update();
 }

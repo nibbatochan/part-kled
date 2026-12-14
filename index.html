@@ -6,6 +6,7 @@
     <title>PARTICLE DEPTH STUDIO — BY SUMANTH REDDY</title>
     <link rel="stylesheet" href="/src/ui/tokens.css" />
     <link rel="stylesheet" href="/src/ui/panel.css" />
+    <link rel="stylesheet" href="/src/ui/settings.css" />
   </head>
   <body data-mode="lab">
     <!-- The video page is this app opened with ?view=video. Set before anything paints, so no picture UI flashes. -->
@@ -14,22 +15,22 @@
       <!-- Left: the stage. The canvas, its frame marks, the drop prompt, the loader, PAN and DRIFT live here. -->
       <main id="stage-wrap" class="stage-wrap">
         <canvas id="stage"></canvas>
-        <canvas id="cloud"></canvas>
+        <canvas id="hud" class="hud-layer"></canvas>
 
         <div id="frame-overlay" class="frame-overlay">
           <svg id="frame-svg" class="frame-svg" width="100%" height="100%"></svg>
           <div id="frame-readout" class="frame-readout">01 / 01</div>
         </div>
 
-        <!-- Bottom left of the canvas: PAN (hand), 3D, and FULL SCREEN -->
+        <!-- Bottom left of the canvas: PAN (hand) and FULL SCREEN -->
         <div class="stage-tools">
           <div id="stage-pan" class="stage-pan">
             <div id="pan-panel" class="pan-panel hidden">
               <div class="pan-group">
                 <div class="row">
-                  <span class="row-label" title="The picture turns in 3D toward the mouse">TILT</span>
+                  <span class="row-label" title="The picture turns toward the mouse">TILT</span>
                   <div class="seg">
-                    <button class="toggle-btn" data-toggle="panMode">ON</button>
+                    <button class="toggle-btn dot-switch" data-toggle="panMode" aria-label="Tilt">ON</button>
                   </div>
                 </div>
                 <div class="slider-group" data-param="panAmount">
@@ -42,16 +43,13 @@
                 <div class="row">
                   <span class="row-label" title="The picture hovers up and down slowly">FLOAT</span>
                   <div class="seg">
-                    <button class="toggle-btn" data-toggle="floatOn">ON</button>
+                    <button class="toggle-btn dot-switch" data-toggle="floatOn" aria-label="Float">ON</button>
                   </div>
                 </div>
               </div>
             </div>
             <button id="pan-icon" class="round-btn" type="button" title="Pan" aria-label="Pan" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-4.6-2.2L4 15.3a1.6 1.6 0 0 1 2.3-2.2L8 15"/></svg></button>
           </div>
-          <button id="threed-btn" class="round-btn" type="button" title="3D: drag to rotate in any direction, wheel to move through the picture" aria-label="3D" aria-pressed="false">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
-          </button>
           <button id="fullscreen-btn" class="round-btn" type="button" title="Fullscreen (F)" aria-label="Full screen">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
           </button>
@@ -101,34 +99,28 @@
             <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
           </div>
         </div>
-      </main>
+      <div id="eq-src" class="eq-src" aria-hidden="true"></div>
+<canvas id="eq-l" class="eq-side" hidden></canvas>
+<canvas id="eq-r" class="eq-side" hidden></canvas>
+</main>
 
       <!-- Right: the console. Compact boxed sections on a grid. -->
       <aside id="ui-layer" class="console">
         <header class="con-head">
           <div class="con-title">
-            <h1 class="app-title">PARTICLE<br />DEPTH STUDIO</h1>
-            <span class="meta">DEPTH ANYTHING V2 · SUMANTH REDDY</span>
+            <h1 class="app-title">PART-KLED</h1>
+            <span class="meta">BY SUMANTH REDDY</span>
           </div>
           <div class="head-actions">
             <a id="to-lab" class="round-btn head-btn" href="./" title="Back to the picture lab">← LAB</a>
-            <button id="desk-wall" class="round-btn head-btn" type="button" hidden title="Use the studio as a live wallpaper behind the desktop icons">WALLPAPER</button>
-            <button id="help-btn" class="round-btn head-btn" type="button" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-expanded="false" aria-controls="help-pop">?</button>
-            <button id="export-btn" class="round-btn head-btn" type="button" title="Export image or video" aria-label="Export" aria-haspopup="dialog">
+            <button class="round-btn head-btn get-btn" type="button" id="get-desk" hidden aria-label="INSTALL FOR WINDOWS" data-tip="INSTALL FOR WINDOWS"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="12"/><path d="M9 20h6M12 16v4"/></svg></button>
+            <button id="copy-btn" class="round-btn head-btn get-btn" type="button" aria-label="COPY ALL VALUES" data-tip="COPY ALL VALUES"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="9" width="11" height="11"/><path d="M15 5V4H4v11h1"/></svg></button>
+            <button id="menu-btn" class="round-btn head-btn" type="button" title="Menu" aria-label="MENU" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+            <button id="export-btn" class="round-btn head-btn get-btn" data-tip="EXPORT" type="button" title="Export image or video" aria-label="Export" aria-haspopup="dialog">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-              <span>EXPORT</span>
             </button>
           </div>
         </header>
-
-        <div id="help-pop" class="help-pop" hidden>
-          <div class="help-row"><kbd>SPACE</kbd> next picture</div>
-          <div class="help-row"><kbd>1</kbd>–<kbd>4</kbd> pick a picture</div>
-          <div class="help-row"><kbd>S</kbd> light on or off</div>
-          <div class="help-row"><kbd>F</kbd> full screen</div>
-          <div class="help-row"><kbd>H</kbd> hide the panel</div>
-          <div class="help-row">Drag the canvas in 3D to turn, wheel to move through</div>
-        </div>
 
         <div id="undo-toast" class="undo-toast" role="status" hidden>
           <span id="undo-msg"></span>
@@ -148,7 +140,7 @@
             <button id="add-slot-btn" class="thumb-slot add-slot" title="Add picture" aria-label="Add picture">
               <span class="slot-plus">+</span>
             </button>
-            <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,.glb,.obj,video/mp4,video/webm,video/quicktime" multiple hidden />
+            <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime" multiple hidden />
           </div>
           <nav class="panel-tabs" id="panel-tabs" aria-label="Panel">
             <button class="panel-tab active" type="button" data-panel-tab="effect" aria-pressed="true">EFFECT</button>
@@ -160,10 +152,741 @@
 
         <div class="panel-tab-body" data-tab-body="effect">
         <section class="box fx-box" data-collapse="look" data-open="true" id="effects-box">
-          <h2><i>01</i> <button class="top-word active" type="button" data-top="effect" aria-pressed="true">EFFECTS</button><span class="top-sep"> · </span><button class="top-word" type="button" data-top="stack" aria-pressed="false">STACK</button> <button id="effects-reset" class="mini" type="button" title="Turn every effect off. The look and its settings stay.">RESET</button></h2>
+          <h2><i>01</i> <button class="top-word active" type="button" data-top="effect" aria-pressed="true">EFFECTS</button><span class="top-sep"> · </span><button class="top-word" type="button" data-top="stack" aria-pressed="false">STACK</button><span class="top-sep"> · </span><button class="top-word" type="button" data-top="finish" aria-pressed="false">FINISH</button> <button id="effects-reset" class="mini" type="button" title="Turn every effect off. The look and its settings stay.">RESET</button></h2>
           <div class="ecat-panel" data-ecat="0">
           <div class="look-dots sub" id="look-dots" role="group" aria-label="Look type"></div>
           <div class="style-grid" id="style-grid"></div>
+          <div id="test-monored-settings" hidden>
+            <div class="row"><span class="row-label">mono red</span></div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-mr-ang" title="Where the red light comes from, in degrees: 0 right, 90 top, 180 left, 270 bottom">LIGHT</label>
+                <input type="range" id="sl-mr-ang" data-path="finish.redAngle" min="0" max="360" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-mr-amt" title="How strong the red is">RED</label>
+                <input type="range" id="sl-mr-amt" data-path="finish.redAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-mr-sh" title="How far into the mid tones the red goes. Low: only the deepest shadows">SHADOWS</label>
+                <input type="range" id="sl-mr-sh" data-path="finish.redShadow" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-mr-rch" title="How far the red reaches across the picture">REACH</label>
+                <input type="range" id="sl-mr-rch" data-path="finish.redSize" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair single">
+              <div class="slider-group">
+                <label for="sl-mr-grey" title="How much of the picture becomes smooth grey stone. 0 keeps the dots as they are">GREY STONE</label>
+                <input type="range" id="sl-mr-grey" data-path="finish.redGrey" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-mr-gam" title="How bright the grey stone is">STONE</label>
+                <input type="range" id="sl-mr-gam" data-path="fx.gamma" min="0.2" max="1.2" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-mr-con" title="Black and white contrast">CONTRAST</label>
+                <input type="range" id="sl-mr-con" data-path="fx.contrast" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair single">
+              <div class="slider-group">
+                <label for="sl-mr-gr" title="How strong the film grain is">GRAIN</label>
+                <input type="range" id="sl-mr-gr" data-path="surface.grainAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-ringgrid-settings" hidden>
+            <div class="row"><span class="row-label">colours</span><div class="seg"><button class="mode-btn" type="button" data-ssk="hSource" data-ssv="0" title="The reference colours: pure greens, yellows, whites and orange edges, chosen by the light of the picture">REFERENCE</button><button class="mode-btn" type="button" data-ssk="hSource" data-ssv="1" title="The picture's own colours: each ring keeps the colour of the picture under it">IMAGE</button></div></div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-rg-edge" title="How far the orange highlights reach in from the rim and across the shading. 0 is none">ORANGE</label>
+                <input type="range" id="sl-rg-edge" data-path="ss.hEdge" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-rg-grey" title="Share of the lighter rings that lose their colour and turn grey">GREY</label>
+                <input type="range" id="sl-rg-grey" data-path="ss.hGrey" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-rg-green" title="How much of the picture's tone range is green. Raise it to make more of the picture green">GREEN</label>
+                <input type="range" id="sl-rg-green" data-path="ss.hGreen" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-rg-yellow" title="How much of the tone range is yellow-green, between the greens and the whites">YELLOW</label>
+                <input type="range" id="sl-rg-yellow" data-path="ss.hYellow" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-rg-white" title="How much of the tone range is white, the brightest rings">WHITE</label>
+                <input type="range" id="sl-rg-white" data-path="ss.hWhite" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-bead-settings" hidden>
+            <div class="row"><span class="row-label">bead tiles</span></div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-bt-levels" title="Palette limit: how many levels each colour channel can take. Low gives a few flat colours, 32 keeps every colour of the picture">COLOURS</label>
+                <input type="range" id="sl-bt-levels" data-path="ss.yLevels" min="2" max="32" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-twotone-settings" hidden>
+            <div class="row"><span class="row-label">two tone</span></div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-tt-gam" title="How bright the picture is before the two colours are applied. Lower puts more of it in the shadow colour">TONE</label>
+                <input type="range" id="sl-tt-gam" data-path="fx.gamma" min="0.5" max="1.2" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-tt-amt" title="How much of the shadow and light colours replace the picture's own colours">TWO TONE</label>
+                <input type="range" id="sl-tt-amt" data-path="surface.duoAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-tt-gr" title="How strong the fine grain is">GRAIN</label>
+                <input type="range" id="sl-tt-gr" data-path="surface.grainAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-tt-gs" title="How coarse the grain is">GRAIN SIZE</label>
+                <input type="range" id="sl-tt-gs" data-path="surface.grainSize" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-stitch-settings" hidden>
+            <div class="pair single">
+              <div class="slider-group">
+                <label for="sl-st-sc" title="The size of each stitch. Small gives fine work with many stitches, large gives chunky stitches">SCALE</label>
+                <input type="range" id="sl-st-sc" data-path="look.cell" min="4" max="24" step="0.5" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-contour-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-cl-sc" title="Few wide lines to many fine ones">SCALE</label>
+                <input type="range" id="sl-cl-sc" data-path="finish.contourScale" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-cl-wp" title="How strongly the picture's light bends the lines">WARP</label>
+                <input type="range" id="sl-cl-wp" data-path="finish.contourWarp" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-cl-th" title="Thin to thick lines">THICKNESS</label>
+                <input type="range" id="sl-cl-th" data-path="finish.contourThick" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-cl-co" title="How many colour steps the lines take from the picture. Low gives a few flat inks, high keeps more of the picture's colours">COLOURS</label>
+                <input type="range" id="sl-cl-co" data-path="finish.contourLevels" min="2" max="16" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-pointmelt-settings" hidden>
+            <div class="row"><span class="row-label">point melt</span></div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-pm-ma" title="How much the shapes right of the front run into lime">MELT</label>
+                <input type="range" id="sl-pm-ma" data-path="finish.meltAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-pm-fr" title="How far across the picture the outline, the dots and the melt reach. The melt starts where the outline stops">LENGTH</label>
+                <input type="range" id="sl-pm-fr" data-path="finish.meltFront" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-pm-lm" title="How much of the edges and the melt turn olive and lime">LIME</label>
+                <input type="range" id="sl-pm-lm" data-path="finish.limeAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-pm-dt" title="How much of the picture's fine detail shows. Low is a solid fill, high shows more detail and more grain">DETAIL</label>
+                <input type="range" id="sl-pm-dt" data-path="finish.meltDetail" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-pm-bg" title="0 keeps the pale paper only behind the shapes. 1 puts it over the whole picture">BACKGROUND</label>
+                <input type="range" id="sl-pm-bg" data-path="finish.meltField" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-pm-gp" title="Thickness of the outline line. 0 hides it">LINE</label>
+                <input type="range" id="sl-pm-gp" data-path="outline.line" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-pm-ds" title="Size of the dots on the outline">DOT SIZE</label>
+                <input type="range" id="sl-pm-ds" data-path="outline.size" min="0.1" max="1.5" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-pm-gs" title="Space between the dots. High is fewer, further apart">DOT GAP</label>
+                <input type="range" id="sl-pm-gs" data-path="outline.gap" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-pm-rg" title="How many of the dots carry a ring">RINGS</label>
+                <input type="range" id="sl-pm-rg" data-path="outline.rings" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-nodemap-settings" hidden>
+            <div class="row"><span class="row-label">node map</span></div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-nm-bx" title="How many small boxes, chips and readouts">BOXES</label>
+                <input type="range" id="sl-nm-bx" data-path="hud.boxes" min="0" max="16" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-nm-wn" title="How many large boxes that show the picture in its original colours">WINDOWS</label>
+                <input type="range" id="sl-nm-wn" data-path="hud.windows" min="0" max="4" step="1" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-nm-lk" title="How many lines join the boxes">LINKS</label>
+                <input type="range" id="sl-nm-lk" data-path="hud.links" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-nm-rv" title="How strong the frosted glass inside the boxes is">GLASS</label>
+                <input type="range" id="sl-nm-rv" data-path="hud.reveal" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-nm-bl" title="How blurred the picture is inside the boxes. 0 keeps it sharp">BLUR</label>
+                <input type="range" id="sl-nm-bl" data-path="hud.blur" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-nm-ln" title="Thickness of the lines">LINE</label>
+                <input type="range" id="sl-nm-ln" data-path="hud.line" min="0.3" max="2" step="0.05" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-nm-sd" title="Another arrangement of the boxes and links">LAYOUT</label>
+                <input type="range" id="sl-nm-sd" data-path="hud.seed" min="1" max="99" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-linehalf-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="cp-lh-bg" title="The colour of the paper behind the lines, over the picture area">BACKGROUND</label>
+                <input type="color" id="cp-lh-bg" data-cpath="finish.lhPaper" />
+              </div>
+              <div class="slider-group">
+                <label for="cp-lh-ink" title="The colour of the lines">INK</label>
+                <input type="color" id="cp-lh-ink" data-cpath="finish.lhInk" />
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-lh-sc" title="Few thick lines to many fine ones">SCALE</label>
+                <input type="range" id="sl-lh-sc" data-path="finish.lhPitch" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-lh-hr" title="The thinnest line, where the picture has no ink">HAIRLINE</label>
+                <input type="range" id="sl-lh-hr" data-path="finish.lhHair" min="0" max="0.3" step="0.005" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-lh-gr" title="Grain on the paper and the ink">GRAIN</label>
+                <input type="range" id="sl-lh-gr" data-path="finish.lhGrain" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-lh-tn" title="0: the ink follows the dark parts. 1: it follows the light parts. 2: automatic, the subject becomes the ink">TONE</label>
+                <input type="range" id="sl-lh-tn" data-path="finish.lhTone" min="0" max="2" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-blocks-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="cp-cb-bg" title="The colour of the paper, over the picture area">PAPER</label>
+                <input type="color" id="cp-cb-bg" data-cpath="finish.cbPaper" />
+              </div>
+              <div class="slider-group">
+                <label for="sl-cb-sc" title="Few big cells to many small ones">SCALE</label>
+                <input type="range" id="sl-cb-sc" data-path="finish.cbCells" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-cb-dt" title="Pull the picture's fine detail up (more, finer shapes) or smooth it away">DETAIL</label>
+                <input type="range" id="sl-cb-dt" data-path="finish.cbDetail" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-cb-lt" title="Read the picture darker (more black body) or lighter (more colour and paper)">LIGHT</label>
+                <input type="range" id="sl-cb-lt" data-path="finish.cbLight" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-cb-ed" title="How readily thin ticks mark the edges in the picture. 0 is none">EDGES</label>
+                <input type="range" id="sl-cb-ed" data-path="finish.cbEdge" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-cb-hu" title="How far the picture's own colours decide the block colours, instead of its light">COLOUR</label>
+                <input type="range" id="sl-cb-hu" data-path="finish.cbHue" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-cb-rd" title="Square blocks to round ones">ROUNDNESS</label>
+                <input type="range" id="sl-cb-rd" data-path="finish.cbRound" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-capillary-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="cp-vn-bg" title="The colour of the field behind the veins, over the picture area">BACKGROUND</label>
+                <input type="color" id="cp-vn-bg" data-cpath="finish.vnField" />
+              </div>
+              <div class="slider-group">
+                <label for="cp-vn-vn" title="The colour of the capillary veins">VEINS</label>
+                <input type="color" id="cp-vn-vn" data-cpath="finish.vnVein" />
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-vn-sc" title="Few big vein cells to many small ones">SCALE</label>
+                <input type="range" id="sl-vn-sc" data-path="finish.vnScale" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-vn-rc" title="How far the red spreads: low keeps most of the picture pale, high fills it with veins and solid red">REACH</label>
+                <input type="range" id="sl-vn-rc" data-path="finish.vnReach" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-vn-tn" title="0: the dark parts of the picture are red. 1: the light parts are red. 2: automatic, the larger part of the picture stays pale">FOLLOWS</label>
+                <input type="range" id="sl-vn-tn" data-path="finish.vnTone" min="0" max="2" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="test-glyph-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-gs-ce" title="Few big marks to many small ones">CELLS</label>
+                <input type="range" id="sl-gs-ce" data-path="finish.gsCells" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-gs-de" title="How many of the possible marks are drawn">DENSITY</label>
+                <input type="range" id="sl-gs-de" data-path="finish.gsDensity" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-gs-dt" title="How readily weak edges and soft parts get a mark">DETAIL</label>
+                <input type="range" id="sl-gs-dt" data-path="finish.gsDetail" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-gs-gl" title="The soft glow round the marks">GLOW</label>
+                <input type="range" id="sl-gs-gl" data-path="finish.gsGlow" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-gs-sp" title="How far outside the subject the marks may reach">SPREAD</label>
+                <input type="range" id="sl-gs-sp" data-path="finish.gsSpread" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="cp-gs-co" title="The colour of the marks and the glow">MARKS</label>
+                <input type="color" id="cp-gs-co" data-cpath="finish.gsColour" />
+              </div>
+            </div>
+          </div>
+          <div id="treat-44-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-chLiquid" title="Ripples the metal like molten mercury. 0 is a rigid statue">LIQUID</label>
+                <input type="range" id="sl-treatSet-chLiquid" data-path="treatSet.chLiquid" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-chBands" title="How many black and white reflection bands">BANDS</label>
+                <input type="range" id="sl-treatSet-chBands" data-path="treatSet.chBands" min="0.3" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-chShine" title="Strength of the horizon line and the soft-box highlight">SHINE</label>
+                <input type="range" id="sl-treatSet-chShine" data-path="treatSet.chShine" min="0" max="1.5" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-chHue" title="Turns the metal colour around the colour wheel, in degrees">HUE</label>
+                <input type="range" id="sl-treatSet-chHue" data-path="treatSet.chHue" min="-180" max="180" step="1" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-chDetail" title="How much of the picture's own detail shapes the surface">DETAIL</label>
+                <input type="range" id="sl-treatSet-chDetail" data-path="treatSet.chDetail" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-chContrast" title="Pushes light and dark apart">CONTRAST</label>
+                <input type="range" id="sl-treatSet-chContrast" data-path="treatSet.chContrast" min="0.5" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-45-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-hoFilm" title="How many times the rainbow repeats across the form">FILM</label>
+                <input type="range" id="sl-treatSet-hoFilm" data-path="treatSet.hoFilm" min="0.3" max="2.5" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-hoSheen" title="Strength of the diagonal light band">SHEEN</label>
+                <input type="range" id="sl-treatSet-hoSheen" data-path="treatSet.hoSheen" min="0" max="1.5" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-hoPastel" title="From silver to full rainbow">COLOUR</label>
+                <input type="range" id="sl-treatSet-hoPastel" data-path="treatSet.hoPastel" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-hoGlint" title="White sparkles where the foil faces the light">GLINT</label>
+                <input type="range" id="sl-treatSet-hoGlint" data-path="treatSet.hoGlint" min="0" max="1.5" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-hoHue" title="Slides the rainbow along its colours, in degrees">HUE</label>
+                <input type="range" id="sl-treatSet-hoHue" data-path="treatSet.hoHue" min="0" max="360" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-46-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-neGlow" title="Size and strength of the coloured bloom">GLOW</label>
+                <input type="range" id="sl-treatSet-neGlow" data-path="treatSet.neGlow" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-neDetail" title="More lines inside the figure (high) or just the outline (low)">DETAIL</label>
+                <input type="range" id="sl-treatSet-neDetail" data-path="treatSet.neDetail" min="0.3" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-neWidth" title="Thickness of the tube">WIDTH</label>
+                <input type="range" id="sl-treatSet-neWidth" data-path="treatSet.neWidth" min="0.5" max="3" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-neHueA" title="Hue of the tube at the top, in degrees">COLOUR TOP</label>
+                <input type="range" id="sl-treatSet-neHueA" data-path="treatSet.neHueA" min="0" max="360" step="1" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-neHueB" title="Hue of the tube at the bottom, in degrees">COLOUR BOTTOM</label>
+                <input type="range" id="sl-treatSet-neHueB" data-path="treatSet.neHueB" min="0" max="360" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-47-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-stDensity" title="How many dots">DENSITY</label>
+                <input type="range" id="sl-treatSet-stDensity" data-path="treatSet.stDensity" min="0.3" max="2.5" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-stSize" title="Size of each dot">DOT SIZE</label>
+                <input type="range" id="sl-treatSet-stSize" data-path="treatSet.stSize" min="0.5" max="2.5" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-stContrast" title="Pushes light and dark apart before the dots are placed">CONTRAST</label>
+                <input type="range" id="sl-treatSet-stContrast" data-path="treatSet.stContrast" min="0.5" max="2" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-stWarmth" title="Dot colour from cool white to warm cream">WARMTH</label>
+                <input type="range" id="sl-treatSet-stWarmth" data-path="treatSet.stWarmth" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-48-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-glStrength" title="How much the glass bends what is behind it">REFRACT</label>
+                <input type="range" id="sl-treatSet-glStrength" data-path="treatSet.glStrength" min="0" max="1.5" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-glFrost" title="From clear glass to sandblasted">FROST</label>
+                <input type="range" id="sl-treatSet-glFrost" data-path="treatSet.glFrost" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-glHue" title="Tints the glass, in degrees around the colour wheel">HUE</label>
+                <input type="range" id="sl-treatSet-glHue" data-path="treatSet.glHue" min="-180" max="180" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-glRim" title="Brightness of the glowing edge">RIM</label>
+                <input type="range" id="sl-treatSet-glRim" data-path="treatSet.glRim" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-49-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-crFacets" title="Number of facets. Fewer is bolder, more is finer">FACETS</label>
+                <input type="range" id="sl-treatSet-crFacets" data-path="treatSet.crFacets" min="0.4" max="2.5" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-crBevel" title="Brightness of the lines between facets">BEVEL</label>
+                <input type="range" id="sl-treatSet-crBevel" data-path="treatSet.crBevel" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-crHue" title="Turns the ice colour around the colour wheel, in degrees">HUE</label>
+                <input type="range" id="sl-treatSet-crHue" data-path="treatSet.crHue" min="-180" max="180" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-crContrast" title="Pushes light and dark apart">CONTRAST</label>
+                <input type="range" id="sl-treatSet-crContrast" data-path="treatSet.crContrast" min="0.5" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="schema-settings"></div>
+          <div id="halftone-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-look-cell-h" title="Size of each cell in px: smaller is finer">CELL</label>
+                <input type="range" id="sl-look-cell-h" data-path="look.cell" min="1" max="16" step="0.5" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-ss-hShape" title="0 round, 1 square, 2 diamond, 3 cross, 4 line, 5 dash, 6 star, 7 rings">SHAPE</label>
+                <input type="range" id="sl-ss-hShape" data-path="ss.hShape" min="0" max="4" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-ss-hAngle" title="Turn of the dot grid, degrees">GRID ANGLE</label>
+                <input type="range" id="sl-ss-hAngle" data-path="ss.hAngle" min="0" max="90" step="1" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-ss-hGain" title="Bigger dots (positive) or smaller (negative)">DOT GROWTH</label>
+                <input type="range" id="sl-ss-hGain" data-path="ss.hGain" min="-0.5" max="0.5" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="mosaic-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-look-cell-m" title="Size of each cell in px: smaller is finer">CELL</label>
+                <input type="range" id="sl-look-cell-m" data-path="look.cell" min="1" max="16" step="0.5" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-ss-mLevels" title="Levels per colour channel. 32 keeps every colour">LEVELS</label>
+                <input type="range" id="sl-ss-mLevels" data-path="ss.mLevels" min="2" max="32" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-ss-mGap" title="Space between tiles">GAP</label>
+                <input type="range" id="sl-ss-mGap" data-path="ss.mGap" min="0" max="0.3" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-50-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-cxLength" title="How far the light trails run to the right">LENGTH</label>
+                <input type="range" id="sl-treatSet-cxLength" data-path="treatSet.cxLength" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-cxLines" title="Strength of the rainbow and orange-red laser lines">LASERS</label>
+                <input type="range" id="sl-treatSet-cxLines" data-path="treatSet.cxLines" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-cxBloom" title="Strong glow around the trails">BLOOM</label>
+                <input type="range" id="sl-treatSet-cxBloom" data-path="treatSet.cxBloom" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-cxGlow" title="Soft atmospheric glow over the whole picture">HAZE</label>
+                <input type="range" id="sl-treatSet-cxGlow" data-path="treatSet.cxGlow" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-cxAber" title="RGB split of the colour fringes">ABERRATION</label>
+                <input type="range" id="sl-treatSet-cxAber" data-path="treatSet.cxAber" min="0" max="3" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-cxDark" title="Brightness of the dark figure (0 is pure black)">SUBJECT</label>
+                <input type="range" id="sl-treatSet-cxDark" data-path="treatSet.cxDark" min="0" max="2" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-cxHue" title="Turns the rainbow along its colours, in degrees">HUE</label>
+                <input type="range" id="sl-treatSet-cxHue" data-path="treatSet.cxHue" min="-180" max="180" step="1" />
+                <output></output>
+              </div>
+            </div>
+          </div>
+          <div id="treat-51-settings" hidden>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-lsWave" title="Wave-like bend of the streaks">WAVE</label>
+                <input type="range" id="sl-treatSet-lsWave" data-path="treatSet.lsWave" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-lsStreaks" title="How many vertical streaks, from broad to fine">STREAKS</label>
+                <input type="range" id="sl-treatSet-lsStreaks" data-path="treatSet.lsStreaks" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-lsGrain" title="Soft film grain on the dots">GRAIN</label>
+                <input type="range" id="sl-treatSet-lsGrain" data-path="treatSet.lsGrain" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-lsAmount" title="How much of the effect replaces the dot colour">AMOUNT</label>
+                <input type="range" id="sl-treatSet-lsAmount" data-path="treatSet.lsAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-lsGlow" title="Atmospheric glow lifting the field">GLOW</label>
+                <input type="range" id="sl-treatSet-lsGlow" data-path="treatSet.lsGlow" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-treatSet-lsHue" title="Slides the pastel palette">HUE</label>
+                <input type="range" id="sl-treatSet-lsHue" data-path="treatSet.lsHue" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-treatSet-lsSoft" title="Blurred edges of each streak">SOFT</label>
+                <input type="range" id="sl-treatSet-lsSoft" data-path="treatSet.lsSoft" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+          </div>
           <div id="chrome-settings" hidden>
             <div class="pair">
               <div class="slider-group">
@@ -401,27 +1124,6 @@
               </div>
             </div>
 
-          <div id="vbrnt-fing-settings" hidden>
-            <div class="pair">
-              <div class="slider-group">
-                <label for="sl-vbrnt-fing-pattern">PATTERN</label>
-                <input type="range" id="sl-vbrnt-fing-pattern" data-path="vbrntFing.pattern" min="0" max="1" step="0.01" />
-                <output></output>
-              </div>
-              <div class="slider-group">
-                <label for="sl-vbrnt-fing-color">COLOR</label>
-                <input type="range" id="sl-vbrnt-fing-color" data-path="vbrntFing.color" min="0" max="1" step="0.01" />
-                <output></output>
-              </div>
-            </div>
-            <div class="pair">
-              <div class="slider-group">
-                <label for="sl-vbrnt-fing-ink">INK</label>
-                <input type="range" id="sl-vbrnt-fing-ink" data-path="vbrntFing.ink" min="0" max="1" step="0.01" />
-                <output></output>
-              </div>
-            </div>
-          </div>
             <div class="pair single">
               <div class="slider-group">
                 <label for="sl-rk-wear" title="Chipped edges, pockmarks and the roughness of the surface">WEAR</label>
@@ -654,7 +1356,7 @@
             <div class="row">
               <span class="row-label">glow</span>
               <div class="seg">
-                <button class="mode-btn" type="button" data-glowpat="0" title="No glow on top">OFF</button>
+                <button type="button" class="dot-switch" id="glow-switch" aria-label="Glow" title="Glow on top">ON</button>
               </div>
             </div>
             <div class="pair single">
@@ -669,8 +1371,6 @@
               <div class="seg">
                 <button class="mode-btn" type="button" data-bitmode="0" title="No bitmap layer">OFF</button>
                 <button class="mode-btn" type="button" data-bitmode="1" title="One ink on black, noise dither, over the whole picture">INK</button>
-                <button class="mode-btn" type="button" data-bitmode="2" title="Pixel cells with a dithered gradient that breaks into dots, and a glow from the hot parts">DISSOLVE</button>
-                <button class="mode-btn" type="button" data-bitmode="3" title="CGA 16-colour palette, dithered between the two nearest colours">CGA</button>
                 <button class="mode-btn" type="button" data-bitmode="4" title="Stipple dots over the picture">STIPPLE</button>
               </div>
             </div>
@@ -698,7 +1398,8 @@
                 <output></output>
               </div>
             </div>
-            <div class="row"><span class="row-label">finish</span></div>
+          </div>
+          <div class="ecat-panel" data-ecat="finish" hidden>
             <div class="row">
               <span class="row-label">fringe</span>
               <div class="seg">
@@ -765,7 +1466,7 @@
               </div>
             </div>
             <div class="row">
-              <span class="row-label">smooth bloom</span>
+              <span class="row-label">bloom</span>
               <div class="seg">
                 <button class="toggle-btn" type="button" data-toggle="tentOn" title="A smoother glow. Works with the bloom">ON</button>
               </div>
@@ -788,11 +1489,116 @@
                 <output></output>
               </div>
             </div>
-            <div class="row">
-              <span class="row-label">16-bit</span>
-              <div class="seg">
-                <button class="toggle-btn" type="button" data-toggle="hdrOn" title="Draw the picture and its glow in 16-bit colour: smoother glow, less banding. Falls back to 8-bit where the device cannot">ON</button>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-fin-sta">DIRECTION</label>
+                <input type="range" id="sl-fin-sta" data-path="finish.streakAngle" min="0" max="180" step="1" />
+                <output></output>
               </div>
+              <div class="slider-group">
+                <label for="sl-fin-str">RANDOMNESS</label>
+                <input type="range" id="sl-fin-str" data-path="finish.streakRandom" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="row">
+              <span class="row-label">blur</span>
+              <div class="seg">
+                <button class="mode-btn" type="button" data-blur="0" title="No blur">OFF</button>
+                <button class="mode-btn" type="button" data-blur="1" title="Smears the picture along a direction">DIRECTIONAL</button>
+                <button class="mode-btn" type="button" data-blur="2" title="Smears toward the centre, as if zooming">ZOOM</button>
+                <button class="mode-btn" type="button" data-blur="3" title="Blurs everything except a sharp band, like a miniature">TILT-SHIFT</button>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-fin-bl" title="How strong the blur is">AMOUNT</label>
+                <input type="range" id="sl-fin-bl" data-path="finish.blurAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-fin-bla" title="Direction of the DIRECTIONAL blur, in degrees">ANGLE</label>
+                <input type="range" id="sl-fin-bla" data-path="finish.blurAngle" min="0" max="180" step="1" />
+                <output></output>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-fin-ty" title="Where the sharp band sits, top to bottom (TILT-SHIFT)">BAND AT</label>
+                <input type="range" id="sl-fin-ty" data-path="finish.tiltY" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-fin-tb" title="How tall the sharp band is (TILT-SHIFT)">BAND SIZE</label>
+                <input type="range" id="sl-fin-tb" data-path="finish.tiltBand" min="0.05" max="0.5" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="row">
+              <span class="row-label">grain</span>
+              <div class="seg">
+                <button class="toggle-btn" type="button" data-toggle="grainOn" title="Film grain">ON</button>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-fin-gr">AMOUNT</label>
+                <input type="range" id="sl-fin-gr" data-path="surface.grainAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-fin-grs">SIZE</label>
+                <input type="range" id="sl-fin-grs" data-path="surface.grainSize" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="row">
+              <span class="row-label">depth of field</span>
+              <div class="seg">
+                <button class="toggle-btn" type="button" data-toggle="dofOn" title="Blur what is nearer or farther than the focus depth. Works on the dots looks, not on the cell looks">ON</button>
+              </div>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-fin-df" title="Which depth stays sharp, far to near">FOCUS</label>
+                <input type="range" id="sl-fin-df" data-path="finish.dofFocus" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-fin-da" title="How far the blur reaches">AMOUNT</label>
+                <input type="range" id="sl-fin-da" data-path="finish.dofAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="row">
+              <span class="row-label">light</span>
+              <div class="seg">
+                <button type="button" class="colour-chip" data-picker="light-col" aria-label="Light colour" title="Pick the light's colour"></button>
+                <button class="toggle-btn" type="button" data-toggle="redLightOn" title="A coloured light from one side: mid and dark tones on that side take its colour">ON</button>
+                <input type="color" id="light-col" data-cpath="finish.redColour" value="#ed0d12" hidden />
+              </div>
+            </div>
+            <div class="pick-pop" id="light-col-pop" hidden>
+              <div class="sv-area" role="application" aria-label="Light colour"><i></i></div>
+              <input type="range" class="hue-bar" min="0" max="360" step="1" value="0" aria-label="Hue" />
+              <button type="button" class="mode-btn pick-ok">OK</button>
+            </div>
+            <div class="pair">
+              <div class="slider-group">
+                <label for="sl-fin-ra" title="Where the light comes from, in degrees: 0 right, 90 top, 180 left, 270 bottom">ANGLE</label>
+                <input type="range" id="sl-fin-ra" data-path="finish.redAngle" min="0" max="360" step="1" />
+                <output></output>
+              </div>
+              <div class="slider-group">
+                <label for="sl-fin-rm" title="How strong the red is">AMOUNT</label>
+                <input type="range" id="sl-fin-rm" data-path="finish.redAmount" min="0" max="1" step="0.01" />
+                <output></output>
+              </div>
+            </div>
+            <div class="slider-group">
+              <label for="sl-fin-rs" title="How far the red reaches across the picture">REACH</label>
+              <input type="range" id="sl-fin-rs" data-path="finish.redSize" min="0" max="1" step="0.01" />
+              <output></output>
             </div>
             <div class="row">
               <span class="row-label">grade</span>
@@ -810,6 +1616,14 @@
                 <button class="mode-btn" type="button" data-lut="5" title="Blue hour: indigo shadows, lamp gold">DUSK</button>
                 <button class="mode-btn" type="button" data-lut="6" title="Black and white with a hard curve">B&amp;W</button>
                 <button class="mode-btn" type="button" data-lut="7" title="Cross-process: harsh reds, washed blues">CROSS</button>
+                <button class="mode-btn" type="button" data-lut="8" title="Grey stone with a vivid red wash in the shadows">RED SHADOW</button>
+                <button class="mode-btn" type="button" data-lut="9">TEAL</button>
+                <button class="mode-btn" type="button" data-lut="10">SEPIA</button>
+                <button class="mode-btn" type="button" data-lut="11">COOL</button>
+                <button class="mode-btn" type="button" data-lut="12">ROSE</button>
+                <button class="mode-btn" type="button" data-lut="13">EMERALD</button>
+                <button class="mode-btn" type="button" data-lut="14">BLEACH</button>
+                <button class="mode-btn" type="button" data-lut="15">VIOLET</button>
               </div>
             </div>
             <div class="pair single">
@@ -819,18 +1633,12 @@
                 <output></output>
               </div>
             </div>
-            <div class="row">
-              <span class="row-label">blue grain</span>
-              <div class="seg">
-                <button class="toggle-btn" type="button" data-toggle="blueGrainOn" title="The film grain uses blue noise: finer, more even grain. Needs the grain on">ON</button>
-              </div>
-            </div>
             <p class="credit" style="font-size:10px;opacity:.6;margin:2px 0 0">LUTs: slay (CC BY 4.0); DuskTide (MIT); blue noise: Christoph Peters (CC0)</p>
           </div>
         </section>
 
         <section class="box" data-collapse="particle" id="particle-box">
-          <h2><i>02</i> PARTICLE EFFECTS</h2>
+          <h2><i>02</i> TRAIL / DEPTH</h2>
           <div class="row">
             <span class="row-label">PRESET</span>
             <div class="seg" id="motion-presets"></div>
@@ -842,7 +1650,7 @@
               <output></output>
             </div>
             <div class="slider-group" data-param="depth">
-              <label for="sl-depth">3D DEPTH</label>
+              <label for="sl-depth">DEPTH</label>
               <input type="range" id="sl-depth" data-path="depth" data-format="pct" min="0" max="1" step="0.01" />
               <output></output>
             </div>
@@ -856,7 +1664,7 @@
         </div>
         <div class="panel-tab-body" data-tab-body="image" hidden>
         <section data-collapse="tone" id="fx-panel" class="box">
-          <h2>COLOUR AND TONE <button id="fx-reset" class="mini" type="button" title="Reset colour and tone only"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg> RESET</button></h2>
+          <h2><svg class="sec-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>COLOUR AND TONE <button id="fx-reset" class="mini" type="button" title="Reset colour and tone only"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg> RESET</button></h2>
           <div class="row">
             <span class="row-label" title="The picture in its own colour, or in grey">PICTURE</span>
             <div class="seg">
@@ -902,16 +1710,35 @@
             </div>
           </div>
         </section>
+        <section data-collapse="background" class="box" id="bg-box" data-open="true">
+          <h2>BACKGROUND</h2>
+          <div class="sv-area" id="bg-area" role="application" aria-label="Background colour"><i></i></div>
+          <input type="range" class="hue-bar" id="bg-hue" min="0" max="360" step="1" value="220" aria-label="Hue" />
+          <div class="row">
+            <span class="row-label">GRID</span>
+            <div class="seg"><button type="button" class="dot-switch active" id="bg-grid" aria-label="Grid">ON</button></div>
+          </div>
+          <div class="bg-thumb" id="bg-thumb" hidden>
+            <img alt="Background image" />
+            <button type="button" class="mode-btn" id="bg-remove" aria-label="Delete background image" title="Delete image">&#x2715;</button>
+          </div>
+          <div class="pick-grid two">
+            <button class="mode-btn" type="button" id="bg-image">IMAGE</button>
+            <button class="mode-btn" type="button" id="bg-reset">RESET</button>
+          </div>
+          <input type="file" id="bg-file" accept="image/*" hidden />
+        </section>
         </div>
         <div class="panel-tab-body" data-tab-body="emitter" hidden>
         <section data-collapse="emitters" class="box" id="emit-panel">
-          <h2>EMITTERS</h2>
+          <h2><svg class="sec-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>EMITTERS</h2>
           <div class="row">
             <span class="row-label">EMITTERS</span>
             <div class="seg">
               <button class="toggle-btn" type="button" data-toggle="emitOn" title="Where particles leave the picture from. Off = by brightness only.">ON</button>
             </div>
           </div>
+          <p class="emit-cap">TURN ON OR INCREASE THE TRAILS FOR A BETTER VIEW</p>
           <p class="emit-cap">SHED BY REGION OF THE PICTURE</p>
           <div class="emit-grid" role="group" aria-label="Emission by region of the picture">
             <label class="emit-cell"><span>TOP LEFT</span><input type="range" id="em-r0" data-path="emit.r0" min="0" max="2" step="0.01" title="TOP LEFT: how much this part of the picture sheds (1 = normal, 0 = none)" aria-label="TOP LEFT" /></label>
@@ -949,7 +1776,7 @@
         </section>
 
         <section data-collapse="particles" class="box">
-          <h2>PARTICLES AND TRAILS</h2>
+          <h2><svg class="sec-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M7.5 16.5l9-9M8 18h8"/></svg>PARTICLES AND TRAILS</h2>
           <div class="row">
             <span class="row-label">TRAILS</span>
             <div class="seg">
@@ -991,19 +1818,11 @@
         </section>
 
         <section data-collapse="reactions" class="box">
-          <h2>REACTIONS</h2>
+          <h2><svg class="sec-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 7-6 2-2 6z"/></svg>REACTIONS</h2>
           <div class="row">
             <span class="row-label">SWEEP</span>
             <div class="seg">
               <button class="toggle-btn" type="button" data-toggle="scan" title="A moving band of light passes over the picture">ON</button>
-            </div>
-          </div>
-          <div class="row">
-            <span class="row-label">CURSOR PUSH</span>
-            <div class="seg">
-              <button class="toggle-btn" data-toggle="track">ON</button>
-              <button class="mode-btn" data-trackstyle="old" title="Harsh: repels and follows the cursor's motion">STRONG</button>
-              <button class="mode-btn" data-trackstyle="soft" title="Gentle push away from the cursor">GENTLE</button>
             </div>
           </div>
           <div class="row">
@@ -1014,10 +1833,24 @@
             <span class="row-label">SWEEP POWER</span>
             <div class="seg" id="scan-levels"></div>
           </div>
+          <div class="row">
+            <span class="row-label">CURSOR HOVER</span>
+            <div class="seg">
+              <button class="toggle-btn" data-toggle="track">ON</button>
+            </div>
+          </div>
+          <div class="pick-grid">
+            <button class="mode-btn" data-trackstyle="old" title="Repels and follows the cursor's motion">STRONG</button>
+            <button class="mode-btn" data-trackstyle="soft" title="Gentle push away from the cursor">GENTLE</button>
+            <button class="mode-btn" data-trackstyle="swirl" title="Particles spin around the cursor">SWIRL</button>
+            <button class="mode-btn" data-trackstyle="pull" title="Particles gather to the cursor">PULL</button>
+            <button class="mode-btn" data-trackstyle="ripple" title="Rings of particles move out from the cursor">RIPPLE</button>
+            <button class="mode-btn" data-trackstyle="scatter" title="Particles break apart under the cursor">SCATTER</button>
+          </div>
         </section>
 
         <section data-collapse="music" class="box" id="music-panel">
-          <h2>MUSIC</h2>
+          <h2><svg class="sec-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>MUSIC</h2>
           <div class="row">
             <span class="row-label">SOUND</span>
             <div class="seg seg-wrap">
@@ -1028,6 +1861,12 @@
           </div>
           <input type="file" id="mu-file-input" accept="audio/*" hidden />
           <output class="mu-status" id="mu-status">NO SOUND YET</output>
+          <div class="mu-player" id="mu-player" hidden>
+            <button class="mode-btn" id="mu-play" type="button">PAUSE</button>
+            <input type="range" id="mu-seek" min="0" max="1000" step="1" value="0" aria-label="Timeline" />
+            <output id="mu-time">0:00 / 0:00</output>
+            <button class="mode-btn" id="mu-remove" type="button" title="Stop and remove the file">REMOVE</button>
+          </div>
           <div class="row">
             <span class="row-label">LOOK</span>
             <div class="seg seg-wrap">
@@ -1045,19 +1884,65 @@
               <output></output>
             </div>
           </div>
-          <div class="row">
-            <span class="row-label" title="Particles beside the picture in the picture's colours, moved by the sound. Runs together with the picture's own particles.">EQUALIZER</span>
-            <div class="seg seg-wrap">
-              <button class="mode-btn" type="button" data-eq="0">OFF</button>
-              <button class="mode-btn" type="button" data-eq="1" title="LED dot columns">DOTS</button>
-              <button class="mode-btn" type="button" data-eq="2" title="The waveform as two lines crossing">CROSS</button>
-              <button class="mode-btn" type="button" data-eq="3" title="Dots rising from the middle line and fading">SPARKS</button>
-            </div>
+          <div class="row"><span class="row-label">EQUALIZER</span></div>
+          <div class="pick-grid">
+            <button class="mode-btn" type="button" data-eq="0">OFF</button>
+            <button class="mode-btn" type="button" data-eq="1">DOTS</button>
+            <button class="mode-btn" type="button" data-eq="2">CROSS</button>
+            <button class="mode-btn" type="button" data-eq="3">SPARKS</button>
+            <button class="mode-btn" type="button" data-eq="4">BARS</button>
+            <button class="mode-btn" type="button" data-eq="5">LED</button>
+            <button class="mode-btn" type="button" data-eq="6">LUMI</button>
+            <button class="mode-btn" type="button" data-eq="7">MIRROR</button>
+            <button class="mode-btn" type="button" data-eq="8">LINE</button>
+            <button class="mode-btn" type="button" data-eq="9">THIN</button>
+            <button class="mode-btn" type="button" data-eq="10">ARCS</button>
+            <button class="mode-btn" type="button" data-eq="11">CIRCLES</button>
+            <button class="mode-btn" type="button" data-eq="12">CUBES</button>
+            <button class="mode-btn" type="button" data-eq="13">FLOWER</button>
+            <button class="mode-btn" type="button" data-eq="14">GLOB</button>
+            <button class="mode-btn" type="button" data-eq="15">LINES</button>
+            <button class="mode-btn" type="button" data-eq="16">SHINE</button>
+            <button class="mode-btn" type="button" data-eq="17">SQUARE</button>
+            <button class="mode-btn" type="button" data-eq="18">TURNTABLE</button>
+            <button class="mode-btn" type="button" data-eq="19">WAVE</button>
           </div>
-          <div class="pair single">
-            <div class="slider-group" data-param="eqSize">
-              <label for="sl-eqsize" title="Size of each particle in the equalizer, for every style">SIZE</label>
-              <input type="range" id="sl-eqsize" data-path="eqSize" min="1" max="6" step="0.1" />
+          <div class="row"><span class="row-label">COLOUR</span></div>
+          <div class="pick-grid">
+            <button class="mode-btn" type="button" data-eqc="0">PICTURE</button>
+            <button class="mode-btn" type="button" data-eqc="1">PRISM</button>
+            <button class="mode-btn" type="button" data-eqc="2">CLASSIC</button>
+            <button class="mode-btn" type="button" data-eqc="3">RAINBOW</button>
+            <button class="mode-btn" type="button" data-eqc="4">SUNSET</button>
+            <button class="mode-btn" type="button" data-eqc="5">OCEAN</button>
+            <button class="mode-btn" type="button" data-eqc="6">VAPOR</button>
+            <button class="mode-btn" type="button" data-eqc="7">EMBER</button>
+            <button class="mode-btn" type="button" data-eqc="8">MINT</button>
+          </div>
+          <div class="two-up">
+            <div class="slider-group" data-param="eqOpacity">
+              <label for="sl-eqOpacity">OPACITY</label>
+              <input type="range" id="sl-eqOpacity" data-path="eqOpacity" data-format="pct" min="0.05" max="1" step="0.01" />
+              <output></output>
+            </div>
+            <div class="slider-group" data-param="eqHeight">
+              <label for="sl-eqHeight">HEIGHT</label>
+              <input type="range" id="sl-eqHeight" data-path="eqHeight" data-format="pct" min="0.2" max="1" step="0.01" />
+              <output></output>
+            </div>
+            <div class="slider-group" data-param="eqGain">
+              <label for="sl-eqGain">BOOST</label>
+              <input type="range" id="sl-eqGain" data-path="eqGain" data-format="pct" min="0" max="1" step="0.01" />
+              <output></output>
+            </div>
+            <div class="slider-group" data-param="eqSpace">
+              <label for="sl-eqSpace">GAP</label>
+              <input type="range" id="sl-eqSpace" data-path="eqSpace" data-format="pct" min="0" max="0.8" step="0.01" />
+              <output></output>
+            </div>
+            <div class="slider-group" data-param="eqSmooth">
+              <label for="sl-eqSmooth">SMOOTH</label>
+              <input type="range" id="sl-eqSmooth" data-path="eqSmooth" data-format="pct" min="0" max="0.9" step="0.01" />
               <output></output>
             </div>
           </div>

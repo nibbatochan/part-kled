@@ -1,11 +1,11 @@
 // src/lite/LiteEngine.ts
 // Raw WebGL2, no three.js, no framebuffers. Points and optional trail lines. A new picture morphs in
 // from the picture on screen (same particle index, same rule as the studio's morph).
-import { bakeVbrnt } from './vbrntBake';
 import { CELL_FRAG_SRC, CELL_VERT, EQ_VERT, FRAG_SRC, POINT_VERT, TRAIL_VERT } from './shaders';
+import { DEPTH_VERT } from './depthPass';
 import { buildGlyphAtlas } from './glyphs';
 import { Post, type PostParams } from './Post';
-import { defaultStyleValues, packStyle, type StyleValues } from '../core/styles';
+import { beadPaletteData, brickPaletteData, defaultStyleValues, packStyle, type StyleValues } from '../core/styles';
 import type { LiteSample } from './sample';
 
 export interface LiteFx {
@@ -29,10 +29,9 @@ export interface LiteParams {
   speed: number;        // 1 = default
   sway: number;         // 0..1 idle camera drift (always on, not PAN)
   pan: number;          // 0..1 tilt amount; 0 = PAN off
-  threeD: boolean;      // 3D: drag turns the picture in any direction, wheel moves through it
   floatOn: boolean;     // FLOAT: the picture hovers gently
   track: boolean;       // cursor acts on the particles
-  trackOld: boolean;    // TRACK style: true = OLD (repel + follow motion), false = SOFT (gentle push)
+  hover: number;        // under the cursor: 0 gentle push, 1 strong push, 2 swirl, 3 pull, 4 ripple, 5 scatter
   burst: number;        // 0..1 click burst strength (BURST scan style)
   trails: boolean;      // trail lines on
   trailAmount: number;  // 0..1 share of streaks kept
@@ -83,8 +82,6 @@ export interface LiteParams {
   chroma2Rim: number;   // CHROMA 2: 0..1 white edge light
   chroma2Spectrum: number; // CHROMA 2: 0..1 how strongly the blue and red colour the slab
   chroma2Bevel: number; // CHROMA 2: 0..1 how far the slopes tilt the surface
-  vbrntFingOn: boolean; // VBRNT-FING filter on the dots
-  vbrntFingPattern: number; vbrntFingColor: number; vbrntFingInk: number; // VBRNT-FING: 0..1 each
   glassGreenOn: boolean;      // GLASS GREEN filter on the dots
   glassGreenGloss: number;    // GLASS GREEN: 0..1 specular glints
   glassGreenRim: number;      // GLASS GREEN: 0..1 Fresnel edge and rim lighting
@@ -98,6 +95,9 @@ export interface LiteParams {
   cabrDisp: number;           // C-ABR: 0..1 chromatic dispersion
   cabrGloss: number;          // C-ABR: 0..1 specular crest gloss
   cabrRim: number;            // C-ABR: 0..1 spectral Fresnel rim light
+  fin: number;                // PARTICLE FINISH id (46..50), 0 = none
+  finA: number[];             // finish sliders A
+  finB: number[];             // finish sliders B
   convulsionsOn: boolean;   // CONVULSIONS filter on the dots
   convulsionsLine: number;  // CONVULSIONS: 0..1 weight of the contour lines
   convulsionsHatch: number; // CONVULSIONS: 0..1 strength of the hatch strokes
@@ -179,9 +179,8 @@ export const liteDefaults: LiteParams = {
   sway: 0.6,
   pan: 0.5,
   floatOn: false,
-  threeD: false,
   track: true,
-  trackOld: false,
+  hover: 0,
   burst: 0,
   trails: true,
   trailAmount: 0.35,
@@ -193,7 +192,7 @@ export const liteDefaults: LiteParams = {
   opacity: 1,
   bw: false,
   fx: { black: 0, white: 1, gamma: 1, contrast: 0, hue: 0, saturation: 1 },
-  glow: { bloomOn: false, haloOn: false, threshold: 0.55, bloomAmount: 0.9, bloomRadius: 0.4, haloAmount: 0.7, haloSize: 0.6, haloTint: [1, 0.85, 0.63], vhsOn: false, vhsAmount: 0.5, vhsNoise: 0.5, glitchOn: false, glitchAmount: 0.5, glitchRate: 0.4, glitchBeat: false, grainOn: false, grainAmount: 0.5, grainSize: 0.3, holoOn: false, holoAmount: 0.5, holoSpeed: 0.5, duoOn: false, duoAmount: 0.8, duoShadow: [0.1, 0.05, 0.3], duoLight: [1, 0.85, 0.5], cloudOn: false, cloudAmount: 0.5, cloudScale: 0.4, cloudTint: [0.8, 0.85, 1], meshOn: false, meshAmount: 0.6, meshPalette: 0, stackOn: false, stackWords: true, stackCount: 9, stackWidth: 1, stackColour: [1, 1, 1], glowPat: 0, glowPatAmt: 0.8, bitMode: 0, bitAmount: 1, bitCell: 4, bitLevel: 0.5, bitRamp: 0, bitMid: 0.5, bitDither: 0.7, bitSize: 0.9, caOn: false, caAmount: 0.5, vignetteOn: false, vignetteAmount: 0.5, vignetteSize: 0.45, mixMode: 0, paperOn: false, paperAmount: 0.9, paperTint: [0.94, 0.91, 0.84], softOn: false, softAmount: 0.5, tentOn: false, streakOn: false, streakAmount: 0.3, streakLength: 0.5, hdrOn: false, lutOn: false, lutId: 1, lutAmount: 0.8, blueGrain: false },
+  glow: { bloomOn: false, haloOn: false, threshold: 0.55, bloomAmount: 0.9, bloomRadius: 0.4, haloAmount: 0.7, haloSize: 0.6, haloTint: [1, 0.85, 0.63], vhsOn: false, vhsAmount: 0.5, vhsNoise: 0.5, glitchOn: false, glitchAmount: 0.5, glitchRate: 0.4, glitchBeat: false, grainOn: false, grainAmount: 0.5, grainSize: 0.3, holoOn: false, holoAmount: 0.5, holoSpeed: 0.5, duoOn: false, duoAmount: 0.8, duoShadow: [0.1, 0.05, 0.3], duoLight: [1, 0.85, 0.5], cloudOn: false, cloudAmount: 0.5, cloudScale: 0.4, cloudTint: [0.8, 0.85, 1], meshOn: false, meshAmount: 0.6, meshPalette: 0, stackOn: false, stackWords: true, stackCount: 9, stackWidth: 1, stackColour: [1, 1, 1], glowPat: 0, glowPatAmt: 0.8, bitMode: 0, bitAmount: 1, bitCell: 4, bitLevel: 0.5, bitRamp: 0, bitMid: 0.5, bitDither: 0.7, bitSize: 0.9, caOn: false, caAmount: 0.5, vignetteOn: false, vignetteAmount: 0.5, vignetteSize: 0.45, mixMode: 0, paperOn: false, paperAmount: 0.9, paperTint: [0.94, 0.91, 0.84], duoSubject: 0, softOn: false, softAmount: 0.5, tentOn: false, streakOn: false, streakAmount: 0.3, streakLength: 0.5, streakAngle: 0, streakRandom: 0, redColour: [0.93, 0.05, 0.07], hdrOn: false, lutOn: false, lutId: 1, lutAmount: 0.8, blueGrain: false, blurMode: 0, blurAmount: 0.25, blurAngle: 0, tiltY: 0.5, tiltBand: 0.15, dofOn: false, dofFocus: 0.5, dofAmount: 0.5, glitterOn: false, glitterAmount: 0.5, glitterDensity: 0.5, redLightOn: false, redAngle: 300, redAmount: 0.9, redSize: 0.5, redShadow: 0.5, redGrey: 0, contourAmount: 0, contourScale: 0.55, contourWarp: 0.6, contourThick: 0.35, contourLevels: 10, lhAmount: 0, lhPitch: 0.65, lhHair: 0.06, lhGrain: 0.5, lhTone: 2, lhPaper: [0.83, 0.89, 0.43], lhInk: [0.09, 0.1, 0.06], cbAmount: 0, cbCells: 1, cbBlocks: 1, cbGrain: 0.6, cbPaper: [0.9, 0.89, 0.87], cbDetail: 0.35, cbLight: 0.5, cbEdge: 0.8, cbHue: 0.85, cbRound: 0, meltAmount: 0, meltFront: 0.55, meltSoft: 0.5, meltSize: 0.5, meltSweep: 0, limeAmount: 0, meltTones: 0, meltDetail: 0.4, meltField: 0, vnAmount: 0, vnScale: 0.5, vnReach: 0.5, vnTone: 2, vnField: [0.62, 0.8, 1], vnVein: [1, 0.1, 0], gsAmount: 0, gsCells: 0.5, gsDensity: 0.75, gsDetail: 0.5, gsGlow: 0.5, gsSpread: 0.4, gsColour: [1, 1, 1] },
   light: [0.95, 0.9, 0.79],
   scan: false,
   scanMode: 0,
@@ -228,8 +227,6 @@ export const liteDefaults: LiteParams = {
   chroma2Rim: 0.6,
   chroma2Spectrum: 0.7,
   chroma2Bevel: 0.5,
-  vbrntFingOn: false,
-  vbrntFingPattern: 0.5, vbrntFingColor: 0.5, vbrntFingInk: 0.5,
   glassGreenOn: false,
   glassGreenGloss: 0.85,
   glassGreenRim: 0.90,
@@ -243,6 +240,9 @@ export const liteDefaults: LiteParams = {
   cabrDisp: 0.85,
   cabrGloss: 0.90,
   cabrRim: 0.85,
+  fin: 0,
+  finA: [0, 0, 0, 0],
+  finB: [0, 0, 0, 0],
   convulsionsOn: false,
   convulsionsLine: 0.5,
   convulsionsHatch: 0.5,
@@ -363,14 +363,14 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
 
 const UNIFORMS = [
   'uView', 'uScale', 'uOffset', 'uTime', 'uDrift', 'uDepth', 'uSpeed', 'uDir', 'uLean', 'uHalfW',
-  'uDolly', 'uRandom', 'uTrailSize', 'uTrailAngle', 'uPSat', 'uLook', 'uSway', 'uPtr', 'uPtrOn', 'uPtrVel', 'uTrackOld', 'uBurst',
+  'uDolly', 'uRandom', 'uTrailSize', 'uTrailAngle', 'uPSat', 'uLook', 'uSway', 'uPtr', 'uPtrOn', 'uPtrVel', 'uHover', 'uBurst',
   'uCover', 'uPointPx', 'uBright', 'uTrailLen', 'uTrailGain', 'uTrailAmount', 'uTrailDetail', 'uLightCol',
-  'uLightOn', 'uScanOn', 'uScan', 'uScanMode', 'uScanCenter', 'uZScale', 'uOpacity', 'uMorph', 'uRole', 'uChrome', 'uChromeBevel', 'uChromeShine', 'uChromeHue', 'uChromeDepth', 'uPrism', 'uPrismLen', 'uPrismSpread', 'uPrismGlow', 'uPrismThr', 'uAura', 'uAuraGlow', 'uAuraReach', 'uAuraCore', 'uAuraTint', 'uEcstasy', 'uEcsTint', 'uEcsDepth', 'uEcsGlow', 'uEcsCore', 'uBlight', 'uBlSpread', 'uBlGrain', 'uBlInk', 'uBlHaze', 'uRedmet', 'uRmHeat', 'uRmRim', 'uRmBevel', 'uConv', 'uCvLine', 'uCvHatch', 'uCvJitter', 'uSoftword', 'uSwGlow', 'uCumulus', 'uCuPuff', 'uCuGlow', 'uCuSoft', 'uBnOn', 'uBnAmt', 'uBnWarm', 'uBnSoft', 'uC2On', 'uC2Rim', 'uC2Spec', 'uC2Bevel', 'uVbrntFingOn', 'uVbrntFingPattern', 'uVbrntFingColor', 'uVbrntFingInk', 'uLined', 'uLinedCount', 'uLinedWeight', 'uLinedContrast', 'uBlood', 'uBloodShift', 'uBloodBleed', 'uBloodGrain', 'uShake', 'uShSmear', 'uShCover', 'uShPatch', 'uFur', 'uFurPile', 'uFurLength', 'uFurFuzz', 'uAr', 'uArPores', 'uArWeb', 'uArGloss', 'uRock', 'uRkCracks', 'uRkGrain', 'uRkWear', 'uGlassGreen', 'uGgGloss', 'uGgRim', 'uGgDepth', 'uGgBevel', 'uCandy', 'uCdGloss', 'uCdGlow', 'uCdTone', 'uCabr', 'uCabrDisp', 'uCabrGloss', 'uCabrRim',
+  'uLightOn', 'uScanOn', 'uScan', 'uScanMode', 'uScanCenter', 'uZScale', 'uOpacity', 'uMorph', 'uRole', 'uChrome', 'uFin', 'uFinA', 'uFinB', 'uChromeBevel', 'uChromeShine', 'uChromeHue', 'uChromeDepth', 'uPrism', 'uPrismLen', 'uPrismSpread', 'uPrismGlow', 'uPrismThr', 'uAura', 'uAuraGlow', 'uAuraReach', 'uAuraCore', 'uAuraTint', 'uEcstasy', 'uEcsTint', 'uEcsDepth', 'uEcsGlow', 'uEcsCore', 'uBlight', 'uBlSpread', 'uBlGrain', 'uBlInk', 'uBlHaze', 'uRedmet', 'uRmHeat', 'uRmRim', 'uRmBevel', 'uConv', 'uCvLine', 'uCvHatch', 'uCvJitter', 'uSoftword', 'uSwGlow', 'uCumulus', 'uCuPuff', 'uCuGlow', 'uCuSoft', 'uBnOn', 'uBnAmt', 'uBnWarm', 'uBnSoft', 'uC2On', 'uC2Rim', 'uC2Spec', 'uC2Bevel', 'uLined', 'uLinedCount', 'uLinedWeight', 'uLinedContrast', 'uBlood', 'uBloodShift', 'uBloodBleed', 'uBloodGrain', 'uShake', 'uShSmear', 'uShCover', 'uShPatch', 'uFur', 'uFurPile', 'uFurLength', 'uFurFuzz', 'uAr', 'uArPores', 'uArWeb', 'uArGloss', 'uRock', 'uRkCracks', 'uRkGrain', 'uRkWear', 'uGlassGreen', 'uGgGloss', 'uGgRim', 'uGgDepth', 'uGgBevel', 'uCandy', 'uCdGloss', 'uCdGlow', 'uCdTone', 'uCabr', 'uCabrDisp', 'uCabrGloss', 'uCabrRim',
   'uScanLevel', 'uFx1', 'uFx2', 'uBW', 'uLoop', 'uHasImg', 'uEmitW', 'uEmitX', 'uEmitOn', 'uLineW', 'uTrailFade', 'uGridA', 'uAtlas',
   'uMusic', 'uBands', 'uBeat', 'uLevel', 'uBass', 'uAmt', 'uMotion', 'uMotionAmt', 'uMotionSpeed',
   // cell looks
   'uImg', 'uImg2', 'uGrid', 'uGridAng', 'uLayer', 'uTexSize', 'uLv', 'uColorMode', 'uInk', 'uPaper', 'uInvert',
-  'uStyle', 'uSP', 'uSP2', 'uGap', 'uPalArt',
+  'uStyle', 'uSP', 'uSP2', 'uMix', 'uGap', 'uPalArt',
 ];
 
 interface Slot {
@@ -398,6 +398,8 @@ export class LiteEngine {
   private cellProg: WebGLProgram;
   private cellU: Record<string, WebGLUniformLocation | null> = {};
   private pointU: Record<string, WebGLUniformLocation | null> = {};
+  private depthProg: WebGLProgram | null = null;   // depth of field: the dots drawn again as depth, made on first use
+  private depthU: Record<string, WebGLUniformLocation | null> = {};
   private trailU: Record<string, WebGLUniformLocation | null> = {};
   // Two buffer slots: the picture on screen and the one arriving during a morph
   private slots: Slot[] = [];
@@ -442,14 +444,13 @@ export class LiteEngine {
   private mBeat = 0;     // 1 on a beat, decays
   private mAmt = 0;      // how far the looks move (0..1)
   private ptr = { x: 0, y: 0, on: 0, targetOn: 0 };
+  private ptrUv: [number, number] = [0.5, 0.5];
+  private clickUvPos: [number, number] = [0.5, 0.5];
   private prevPtr = { x: 0, y: 0 };
   private ptrVel = { x: 0, y: 0 };
   private look = { x: 0, y: 0 };
   private lookTarget = { x: 0, y: 0 };
   private sway = { x: 0, y: 0 };
-  // 3D: the turn the user dragged to, and how far they moved through the picture
-  private orbit = { yaw: 0, pitch: 0 };
-  private dragging = false;
   private dolly = 0;
   private burstX = 0;
   private burstY = 0;
@@ -467,8 +468,6 @@ export class LiteEngine {
   onQuality?: (info: { drawn: number; dpr: number; trails: boolean }) => void;
   private trailsAllowed = true;
   private atlas: WebGLTexture | null = null;
-  /** VBRNT-FING: baked into the picture's pixels on upload, so the hatch is drawn at picture resolution. */
-  private vbrnt = { on: false, pattern: 0.5, color: 0.5, ink: 0.5 };
   /** Export: device px per css px of the live view, so dots and cells keep their look at any output size. */
   private fixedScale: number | null = null;
   private refScale: number | null = null;
@@ -565,6 +564,19 @@ export class LiteEngine {
     return this.sample;
   }
 
+  /** 0 while no picture change is running, else how far the particles have got (0..1). The overlay layers wait for it. */
+  getMorph(): number {
+    return this.morphing ? Math.max(0.001, this.morphT) : 0;
+  }
+
+  /** The picture on the stage in css px (for the NODE MAP layer drawn over the canvas). */
+  getPicRectCss(): { x: number; y: number; w: number; h: number } | null {
+    const s = this.sample;
+    if (!s || !this.scale) return null;
+    const w = (this.scale * s.aspect) / this.dpr, h = this.scale / this.dpr;
+    return { x: this.cssW / 2 + this.offX / this.dpr - w / 2, y: this.cssH / 2 - this.offY / this.dpr - h / 2, w, h };
+  }
+
   /** Seconds on the scene clock (what the export draws "as seen"). */
   getTime(): number {
     return this.time;
@@ -616,9 +628,7 @@ export class LiteEngine {
       gl.bindTexture(gl.TEXTURE_2D, slot.tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); // alpha is depth
-      // VBRNT-FING bakes its engraving into the picture's pixels here (alpha, the depth, is kept)
-      const px = this.vbrnt.on ? bakeVbrnt(s.grid.rgba, s.grid.w, s.grid.h, this.vbrnt) : s.grid.rgba;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s.grid.w, s.grid.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s.grid.w, s.grid.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, s.grid.rgba);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -675,17 +685,6 @@ export class LiteEngine {
 
   setParams(p: Partial<LiteParams>): void {
     this.params = { ...this.params, ...p, fx: { ...this.params.fx, ...(p.fx ?? {}) } };
-    const v = this.vbrnt;
-    const next = {
-      on: this.params.vbrntFingOn,
-      pattern: this.params.vbrntFingPattern,
-      color: this.params.vbrntFingColor,
-      ink: this.params.vbrntFingInk,
-    };
-    if (next.on !== v.on || next.pattern !== v.pattern || next.color !== v.color || next.ink !== v.ink) {
-      this.vbrnt = next;
-      if (this.sample) this.upload(this.slots[this.cur], this.sample); // re-bake the picture with the new settings
-    }
   }
 
   setLayout(l: Partial<LiteLayout>): void {
@@ -711,6 +710,7 @@ export class LiteEngine {
     this.ptr.x = wx;
     this.ptr.y = wy;
     this.ptr.targetOn = 1;
+    this.ptrUv = [x / this.cssW, 1 - y / this.cssH];
     this.lookTarget.x = (x / this.cssW - 0.5) * 2;
     this.lookTarget.y = -(y / this.cssH - 0.5) * 2;
   }
@@ -721,6 +721,7 @@ export class LiteEngine {
     this.burstAge = 0;
     [this.clickX, this.clickY] = [this.burstX, this.burstY];
     this.clickT = this.time;
+    this.clickUvPos = [x / this.cssW, 1 - y / this.cssH];
   }
 
   /** The music's offsets for the coming frames (see AudioMod). Pass AUDIO_OFF to switch it off. */
@@ -729,7 +730,7 @@ export class LiteEngine {
   }
 
   /** EQUALIZER: style 0 off, 1 to 5 the styles; dot size in CSS px; 12 column levels; 12 waveform columns (-1..1); the picture's colours. */
-  setEqualizer(style: number, levels: Float32Array, wave: Float32Array, cols: [number, number, number][], size: number): void {
+  setEqualizer(style: number, levels: Float32Array, wave: Float32Array, cols: [number, number, number][], size: number, opacity = 1): void {
     this.eqStyle = style;
     this.eqOn = style > 0;
     this.eqSize = size;
@@ -738,7 +739,7 @@ export class LiteEngine {
     for (let i = 0; i < 5; i++) {
       const c = cols[i % cols.length] ?? [233, 236, 238];
       // Keep the hue, lift the brightest channel to 0.95: a dark picture would otherwise make dark dots
-      const k = 0.95 / Math.max(1, c[0], c[1], c[2]);
+      const k = (0.95 * opacity) / Math.max(1, c[0], c[1], c[2]);
       this.eqCol.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
     }
   }
@@ -779,32 +780,6 @@ export class LiteEngine {
     this.mBass = m.bass;
     this.mAmt = m.amount;
     if (m.beat) this.mBeat = 1;
-  }
-
-  /** 3D: drag to turn the picture. No limits, so it turns in every direction. */
-  dragStart(): void {
-    this.dragging = true;
-  }
-
-  dragMove(dx: number, dy: number): void {
-    if (!this.dragging) return;
-    this.orbit.yaw += dx * 0.01;
-    this.orbit.pitch -= dy * 0.01; // dragging down brings the top toward you, like turning a ball by its front
-  }
-
-  dragEnd(): void {
-    this.dragging = false;
-  }
-
-  /** 3D: wheel moves through the picture (closer or further). */
-  wheelMove(deltaY: number): void {
-    this.dolly = Math.max(-0.8, Math.min(0.8, this.dolly - deltaY * 0.001));
-  }
-
-  /** Double-click: back to the front view. */
-  resetOrbit(): void {
-    this.orbit = { yaw: 0, pitch: 0 };
-    this.dolly = 0;
   }
 
   private toWorld(x: number, y: number): [number, number] {
@@ -891,9 +866,8 @@ export class LiteEngine {
 
     // PAN: cursor tilt scaled by the amount. CURSOR style tilts; ORBIT style turns the picture further.
     // Cursor turn: at the edge of the stage the picture turns by about 26 degrees at amount 0.5
-    // 3D turns by drag and ignores the cursor; otherwise the cursor turns the picture by PAN amount
-    const tgtX = p.threeD ? this.orbit.yaw : this.lookTarget.x * p.pan * 0.9;
-    const tgtY = p.threeD ? this.orbit.pitch : this.lookTarget.y * p.pan * 0.5;
+    const tgtX = this.lookTarget.x * p.pan * 0.9;
+    const tgtY = this.lookTarget.y * p.pan * 0.5;
     this.look.x += (tgtX - this.look.x) * k;
     this.look.y += (tgtY - this.look.y) * k;
     // Idle sway is separate and always on
@@ -929,12 +903,20 @@ export class LiteEngine {
 
     // LIGHT: with bloom or halo on, the scene is drawn into a texture first and the glow is added after
     const g = p.glow;
-    const lightPost = g.glowPat > 0 || g.bloomOn || g.haloOn || g.vhsOn || g.glitchOn || g.grainOn || g.holoOn || g.duoOn || g.cloudOn || g.meshOn || g.stackOn || g.bitMode > 0 || g.caOn || g.vignetteOn || g.paperOn || g.softOn || g.tentOn || g.streakOn || g.hdrOn || g.lutOn || g.mixMode > 0;
+    if (!g.dofOn) this.post?.dropDepth();
+    const lightPost = g.glowPat > 0 || g.bloomOn || g.haloOn || g.vhsOn || g.glitchOn || g.grainOn || g.holoOn || g.duoOn || g.cloudOn || g.meshOn || g.stackOn || g.bitMode > 0 || g.caOn || g.vignetteOn || g.paperOn || g.softOn || g.tentOn || g.streakOn || g.hdrOn || g.lutOn || g.blurMode > 0 || g.dofOn || g.glitterOn || g.redLightOn || g.contourAmount > 0 || g.lhAmount > 0 || g.cbAmount > 0 || g.meltAmount > 0 || g.limeAmount > 0 || g.vnAmount > 0 || g.gsAmount > 0 || g.mixMode > 0;
     if (lightPost) {
       this.post ??= new Post(gl);
       this.post.begin(this.canvas.width, this.canvas.height, g.hdrOn);
     }
     gl.clear(gl.COLOR_BUFFER_BIT);
+    // These effects redraw the picture on a flat sheet, so loose dots outside the sheet would look like a cut-off: keep the dots on it
+    if (lightPost && this.sample && (g.contourAmount > 0 || (g.duoOn && g.duoSubject > 0) || g.lhAmount > 0 || g.cbAmount > 0 || g.vnAmount > 0 || g.gsAmount > 0)) {
+      const cw = this.canvas.width, ch = this.canvas.height;
+      const hw = 0.5 * this.scale * this.sample.aspect / (1 - (this.dolly + a.dolly) * 0.5), hh = 0.5 * this.scale / (1 - (this.dolly + a.dolly) * 0.5);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(Math.round(cw / 2 + this.offX - hw), Math.round(ch / 2 + this.offY + floatY - hh), Math.round(2 * hw), Math.round(2 * hh));
+    }
 
     const cover = this.cover(base);
 
@@ -964,7 +946,7 @@ export class LiteEngine {
       gl.uniform2f(U.uPtr, this.ptr.x, this.ptr.y);
       gl.uniform1f(U.uPtrOn, p.track ? this.ptr.on : 0);
       gl.uniform2f(U.uPtrVel, velX, velY);
-      gl.uniform1f(U.uTrackOld, p.trackOld ? 1 : 0);
+      gl.uniform1f(U.uHover, p.hover);
       gl.uniform4f(U.uBurst, this.burstX, this.burstY, this.burstAge, burstW);
       gl.uniform1f(U.uCover, cover);
       gl.uniform1f(U.uPointPx, pointPx);
@@ -1020,10 +1002,6 @@ export class LiteEngine {
       gl.uniform1f(U.uC2Rim, p.chroma2Rim);
       gl.uniform1f(U.uC2Spec, p.chroma2Spectrum);
       gl.uniform1f(U.uC2Bevel, p.chroma2Bevel);
-      gl.uniform1f(U.uVbrntFingOn, p.vbrntFingOn && p.style === 0 ? 1 : 0);
-      gl.uniform1f(U.uVbrntFingPattern, p.vbrntFingPattern);
-      gl.uniform1f(U.uVbrntFingColor, p.vbrntFingColor);
-      gl.uniform1f(U.uVbrntFingInk, p.vbrntFingInk);
       gl.uniform1f(U.uConv, p.convulsionsOn && p.style === 0 ? 1 : 0);
       gl.uniform1f(U.uCvLine, p.convulsionsLine);
       gl.uniform1f(U.uCvHatch, p.convulsionsHatch);
@@ -1075,6 +1053,9 @@ export class LiteEngine {
       gl.uniform1f(U.uCabrDisp, p.cabrDisp);
       gl.uniform1f(U.uCabrGloss, p.cabrGloss);
       gl.uniform1f(U.uCabrRim, p.cabrRim);
+      gl.uniform1f(U.uFin, p.fin);
+      gl.uniform4f(U.uFinA, p.finA[0], p.finA[1], p.finA[2], p.finA[3]);
+      gl.uniform4f(U.uFinB, p.finB[0], p.finB[1], p.finB[2], p.finB[3]);
       gl.uniform1f(U.uMusic, exact ? 0 : p.musicLook); // a loop export never draws the sound
       gl.uniform1f(U.uMotion, p.motionFx);
       gl.uniform1f(U.uMotionAmt, p.motionAmount);
@@ -1132,7 +1113,45 @@ export class LiteEngine {
       else gl.drawArraysInstanced(gl.LINES, 0, 2, Math.floor(this.drawn / TRAIL_STRIDE));
     }
     if (this.eqOn && !exact) this.drawEqualizer(dt, s);
+    // DEPTH OF FIELD: the same dots again, as depth, into the post's half-size depth target (not for cell looks)
+    if (lightPost && g.dofOn && !styled && this.post) {
+      if (!this.depthProg) {
+        this.depthProg = program(gl, DEPTH_VERT, FRAG_SRC);
+        for (const n of UNIFORMS) this.depthU[n] = gl.getUniformLocation(this.depthProg, n);
+      }
+      this.post.beginDepth(this.canvas.width, this.canvas.height);
+      gl.useProgram(this.depthProg);
+      bindPicture(this.depthU);
+      gl.uniform1f(this.depthU.uGridA, 0);
+      if (this.morphing) {
+        setU(this.depthU, 3, this.morphT, cover);
+        gl.bindVertexArray(this.morphVao);
+        gl.drawArrays(gl.POINTS, 0, Math.min(this.morphCount, this.drawn));
+      } else {
+        setU(this.depthU, 0, 0, cover);
+        gl.bindVertexArray(this.slots[this.cur].vaoPoints);
+        gl.drawArrays(gl.POINTS, 0, this.drawn);
+      }
+      this.post.endDepth(this.canvas.width, this.canvas.height);
+    }
     gl.bindVertexArray(null);
+    gl.disable(gl.SCISSOR_TEST);
+    if (lightPost && this.post && this.sample) {
+      // the picture's area, for effects that apply to the picture only; a full photo (most of it is subject) gets the whole area
+      const cw = this.canvas.width, ch = this.canvas.height, iw = this.scale * this.sample.aspect, ih = this.scale;
+      const cx = 0.5 + this.offX / cw, cy = 0.5 + (this.offY + floatY) / ch;
+      const room = p.glow.lhAmount > 0 || p.glow.cbAmount > 0 || p.glow.vnAmount > 0 ? 1.12 : 1;   // those looks redraw the whole box: a tight one cuts off particles that tilt or drift past it
+      const k = room * 0.5 / (1 - (this.dolly + a.dolly) * 0.5);   // the whole picture: a smaller box cuts its edge off. It grows with the 3D zoom, as the dots do
+      this.post.picRect = [cx - k * iw / cw, cy - k * ih / ch, cx + k * iw / cw, cy + k * ih / ch];
+      const f = (this.sample.subjectFraction - 0.55) / 0.3;
+      this.post.picFull = Math.min(1, Math.max(0, f)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, f)));
+      this.post.srcTex = this.slots[this.cur].tex ?? null;
+      this.post.view3 = [this.look.x + this.sway.x * 0.14, -(this.look.y + this.sway.y * 0.09), this.dolly + a.dolly, 0.45 * (p.depth + a.depth), this.scale, this.offX, this.offY + floatY, this.sample.aspect / 2];
+      this.post.ptrUv = this.ptrUv;
+      this.post.ptrOn = this.ptr.on;
+      this.post.clickUv = this.clickUvPos;
+      this.post.clickAge = Math.max(0, this.time - this.clickT);
+    }
     if (lightPost && this.post) this.post.end(p.glow, this.canvas.width, this.canvas.height, this.phase, Math.min(1, this.mBeat));
 
     if (!exact) this.adapt(dtSec * 1000);
@@ -1153,7 +1172,7 @@ export class LiteEngine {
     const pk = packStyle(p.style, p.styleSet);
     // The grid is sized against the live view's px per world unit, so an export has the same cells as the screen
     const scaleCss = this.refScale ?? this.scale / this.dpr;
-    let cwx = Math.max(0.002, p.cell / scaleCss);
+    let cwx = Math.max(0.002, pk.cells > 0 ? s.aspect / pk.cells : p.cell / scaleCss);   // CELLS counts the cells across the picture; 0 uses the CELL size
     let cwy = cwx * pk.cellAspect;
     const rotated = pk.angle !== 0;
     const extent = (cw: number, size: number) => size + 2 * cw;
@@ -1191,9 +1210,12 @@ export class LiteEngine {
     gl.uniform1f(U.uInvert, p.invert ? 1 : 0);
     gl.uniform1f(U.uStyle, p.style);
     gl.uniform4f(U.uSP, pk.sp[0], pk.sp[1], pk.sp[2], pk.sp[3]);
-    gl.uniform4f(U.uSP2, pk.ramp, 0, 0, 0);
+    gl.uniform4f(U.uSP2, pk.ramp, pk.edge, pk.levels, pk.pal > 0 ? 1 : 0);
+    gl.uniform4f(U.uMix, pk.mix[0], pk.mix[1], pk.mix[2], pk.mix[3]);
     gl.uniform1f(U.uGap, p.gap);
-    if (cur.palette) gl.uniform3fv(U.uPalArt, cur.palette);
+    if ((p.style === 8 || p.style === 53) && pk.pal >= 2) gl.uniform3fv(U.uPalArt, beadPaletteData(pk.pal - 2));   // a fixed palette
+    else if (p.style === 54 && pk.pal >= 2) gl.uniform3fv(U.uPalArt, brickPaletteData(pk.pal - 2));
+    else if (cur.palette) gl.uniform3fv(U.uPalArt, cur.palette);
     gl.bindVertexArray(null);
     for (const layer of [0, 1]) {
       gl.uniform1f(U.uLayer, layer);
@@ -1249,6 +1271,7 @@ export class LiteEngine {
     for (const slot of this.slots) if (slot.tex) gl.deleteTexture(slot.tex);
     gl.deleteProgram(this.cellProg);
     gl.deleteProgram(this.pointProg);
+    if (this.depthProg) gl.deleteProgram(this.depthProg);
     gl.deleteProgram(this.trailProg);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }

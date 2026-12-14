@@ -37,7 +37,6 @@ export interface Params {
   panAmount: number; // 0..1 how far PAN tilts
   panStyle: 'cursor' | 'orbit'; // PAN style: tilt toward the cursor, or a fuller 3D orbit
   floatOn: boolean; // FLOAT: the picture hovers gently
-  threeD: boolean; // 3D: drag to turn in any direction, wheel to move through
   randomness: number; // 0..1 randomness of the particle path
   trailSize: number; // dot size of drifting particles (multiplier)
   trailAngle: number; // degrees, trail direction turned away from the drift path
@@ -55,7 +54,13 @@ export interface Params {
   musicLook: number; // MUSIC look: 0 off, 1 EQUALIZER, 2 LISTEN, 3 BLOOM, 4 RIPPLE
   eqStyle: number; // EQUALIZER: 0 off, 1 DOTS, 2 CROSS, 3 SPARKS (particles beside the picture)
   eqSize: number; // EQUALIZER dot size, CSS px
-  trackStyle: 'old' | 'soft'; // TRACK style: OLD repels and follows the motion, SOFT is a gentle push
+  eqColour: number;    // 0 picture, 1 prism, 2 classic, 3 rainbow
+  eqOpacity: number;   // 0..1, every equalizer style
+  eqHeight: number;    // share of the stage
+  eqGain: number;      // 0..1 boost
+  eqSpace: number;     // gap between bars
+  eqSmooth: number;    // 0..0.9
+  trackStyle: 'old' | 'soft' | 'swirl' | 'pull' | 'ripple' | 'scatter'; // what the particles do under the cursor
   scan: boolean;    // sweep line
   scanLevel: number; // 1..5 scan impact (3 = the original strength)
   trails: boolean;  // fading streaks
@@ -75,10 +80,11 @@ export interface Params {
   redmet: { heat: number; rim: number; bevel: number }; // REDMET: each 0..1
   chroma2On: boolean; // CHROMA 2 filter: a dark glossy slab with a blue, orange and red spectrum and white edge light, on the dots
   chroma2: { rim: number; spectrum: number; bevel: number }; // CHROMA 2: each 0..1
-  vbrntFingOn: boolean; // VBRNT-FING filter on the dots: engraved hatching in a multi-hue palette
-  vbrntFing: { pattern: number; color: number; ink: number }; // VBRNT-FING: each 0..1
   glassGreenOn: boolean; // GLASS GREEN filter on the dots: emerald green glass with high gloss specular highlights and rim light
   glassGreen: { gloss: number; rim: number; depth: number; bevel: number }; // GLASS GREEN: each 0..1
+  treatSet: Record<string, number>; // sliders of the six picture treatments (see TREAT_DEFAULTS)
+  treat: number; // picture treatment look id (44-49, see treatBake.ts), 0 = none
+  facetOn: boolean; // FACET filter: a faceted diamond grid on the picture
   candyOn: boolean; // CANDY filter on the dots: glossy translucent orange candy
   candy: { gloss: number; glow: number; tone: number }; // CANDY: each 0..1
   cabrOn: boolean; // C-ABR filter on the dots: dark obsidian glass with chromatic aberration caustics and slick specular highlights
@@ -121,11 +127,18 @@ export interface Params {
   hdrOn: boolean;      // FINISH: 16-bit scene and glow (less banding; 8-bit where the device cannot)
   lutOn: boolean;      // FINISH: colour grade from a lookup table
   blueGrainOn: boolean; // FINISH: the film grain uses blue noise (needs grain on)
+  dofOn: boolean;      // FINISH: depth of field (points looks only)
+  glitterOn: boolean;  // FINISH: fine glitter specks on the lit parts
+  redLightOn: boolean; // FINISH: a red light from one side that turns the mid and dark tones on that side red
   stackOn: boolean; // GRAPHIC: moving points joined by lines
   stackWords: boolean; // GRAPHIC: a word tag at each point
   graphic: { stackCount: number; stackWidth: number; stackColour: string };
+  outlineOn: boolean; // POINT MELT: dots and rings along the outlines of the picture's shapes (2D layer, like NODE MAP)
+  outline: { gap: number; size: number; rings: number; handles: number; colour: string; line: number };
+  hudOn: boolean; // NODE MAP: boxes, links, nodes and number labels drawn over the picture (a 2D layer, not the particle engine)
+  hud: { boxes: number; windows: number; links: number; reveal: number; blur: number; line: number; seed: number; colour: string };
   surface: { grainAmount: number; grainSize: number; holoAmount: number; holoSpeed: number; duoAmount: number; duoShadow: string; duoLight: string; cloudAmount: number; cloudScale: number; cloudTint: string; meshAmount: number; meshPalette: number };
-  finish: { caAmount: number; vignetteAmount: number; vignetteSize: number; mixMode: number; paperAmount: number; paperTint: string; softAmount: number; streakAmount: number; streakLength: number; lutId: number; lutAmount: number }; // FINISH; lutId 0 NEUTRAL, 1 AMBER, 2 FADE, 3 NEON, 4 FILM, 5 DUSK, 6 B&W, 7 CROSS; mixMode 0 SCREEN, 1 ADD, 2 SOFT LIGHT
+  finish: { caAmount: number; vignetteAmount: number; vignetteSize: number; mixMode: number; paperAmount: number; paperTint: string; duoSubject: number; softAmount: number; streakAmount: number; streakLength: number; streakAngle: number; streakRandom: number; redColour: string; lutId: number; lutAmount: number; blurMode: number; blurAmount: number; blurAngle: number; tiltY: number; tiltBand: number; dofFocus: number; dofAmount: number; glitterAmount: number; glitterDensity: number; redAngle: number; redAmount: number; redSize: number; redShadow: number; redGrey: number; contourAmount: number; contourScale: number; contourWarp: number; contourThick: number; contourLevels: number; lhAmount: number; lhPitch: number; lhHair: number; lhGrain: number; lhTone: number; lhPaper: string; lhInk: string; cbAmount: number; cbCells: number; cbBlocks: number; cbGrain: number; cbPaper: string; cbDetail: number; cbLight: number; cbEdge: number; cbHue: number; cbRound: number; meltAmount: number; meltFront: number; meltSoft: number; meltSize: number; meltSweep: number; limeAmount: number; meltTones: number; meltDetail: number; meltField: number; vnAmount: number; vnScale: number; vnReach: number; vnTone: number; vnField: string; vnVein: string; gsAmount: number; gsCells: number; gsDensity: number; gsDetail: number; gsGlow: number; gsSpread: number; gsColour: string }; // FINISH; redAngle degrees the light comes from (0 right, 90 top); blurMode 0 OFF, 1 DIRECTIONAL, 2 ZOOM, 3 TILT-SHIFT; lutId 0 NEUTRAL, 1 AMBER, 2 FADE, 3 NEON, 4 FILM, 5 DUSK, 6 B&W, 7 CROSS, 8 RED SHADOW; mixMode 0 SCREEN, 1 ADD, 2 SOFT LIGHT
   glow: { threshold: number; bloomAmount: number; bloomRadius: number; haloAmount: number; haloSize: number; haloTint: string; glowPat: number; glowPatAmt: number; bitMode: number; bitAmount: number; bitCell: number; bitLevel: number; bitRamp: number; bitMid: number; bitDither: number; bitSize: number };
 
   travel: 'swarm' | 'melt';
@@ -148,6 +161,18 @@ export function lookTone(p: Params): LookTone {
   return { ...(LOOK_TONE_DEFAULTS[p.style] ?? LOOK_TONE_DEFAULTS[0]), ...(p.looks[String(p.style)] ?? {}) };
 }
 
+/** Slider defaults of the six picture treatments (44-49); read by src/lite/treatBake.ts and the sliders in index.html. */
+export const TREAT_DEFAULTS: Record<string, number> = {
+  chLiquid: 0.35, chBands: 1, chShine: 1, chHue: 0, chDetail: 1, chContrast: 1,
+  hoFilm: 1, hoSheen: 1, hoPastel: 0.65, hoGlint: 1, hoHue: 0,
+  neGlow: 1, neDetail: 1, neWidth: 1, neHueA: 318, neHueB: 186,
+  stDensity: 1, stSize: 1, stContrast: 1, stWarmth: 0.6,
+  glStrength: 0.45, glFrost: 0, glHue: 0, glRim: 1,
+  crFacets: 1, crBevel: 1, crHue: 0, crContrast: 1,
+  cxLength: 0.6, cxLines: 1, cxBloom: 1, cxGlow: 0.6, cxAber: 1, cxDark: 1, cxHue: 0,
+  lsWave: 0.3, lsStreaks: 0.25, lsGrain: 0.05, lsAmount: 1, lsGlow: 0.6, lsHue: 0, lsSoft: 0.9,
+};
+
 export const defaults: Params = {
   drift: 0,
   splash: 0.5,
@@ -163,7 +188,6 @@ export const defaults: Params = {
   panAmount: 0.5,
   panStyle: 'cursor',
   floatOn: false,
-  threeD: false,
   randomness: 0.3,
   trailSize: 1,
   trailAngle: 0,
@@ -180,6 +204,12 @@ export const defaults: Params = {
   musicLook: 0,
   eqStyle: 0,
   eqSize: 1.8,
+  eqColour: 0,
+  eqOpacity: 1,
+  eqHeight: 0.6,
+  eqGain: 0.5,
+  eqSpace: 0.3,
+  eqSmooth: 0.4,
   trackStyle: 'old',
   scanLevel: 3,
   trails: true,
@@ -194,15 +224,16 @@ export const defaults: Params = {
   ecstasyOn: false,
   ecstasy: { tint: 0.8, depth: 0.5, glow: 0.5, core: 0.5 },
   blightOn: false,
-  blight: { spread: 0.5, grain: 0.5, ink: 0.5, haze: 0.5 },
+  blight: { spread: 0, grain: 0.36, ink: 0.15, haze: 0.31 },
   redmetOn: false,
   redmet: { heat: 0.7, rim: 0.6, bevel: 0.5 },
   chroma2On: false,
   chroma2: { rim: 0.6, spectrum: 0.7, bevel: 0.5 },
-  vbrntFingOn: false,
-  vbrntFing: { pattern: 0.5, color: 0.5, ink: 0.5 },
   glassGreenOn: false,
   glassGreen: { gloss: 0.85, rim: 0.90, depth: 0.70, bevel: 0.65 },
+  treat: 0,
+  treatSet: { ...TREAT_DEFAULTS },
+  facetOn: false,
   candyOn: false,
   candy: { gloss: 0.85, glow: 0.70, tone: 0.50 },
   cabrOn: false,
@@ -226,7 +257,7 @@ export const defaults: Params = {
   cumulusOn: false,
   cumulus: { puff: 0.5, glow: 0.5, soft: 0.5 },
   blendOn: false,
-  blend: { amount: 0.6, warm: 0.4, soft: 0.5 },
+  blend: { amount: 0.6, warm: 0.4, soft: 0 },
   vhsOn: false,
   glitchOn: false,
   glitchBeat: false,
@@ -245,11 +276,18 @@ export const defaults: Params = {
   hdrOn: false,
   lutOn: false,
   blueGrainOn: false,
+  dofOn: false,
+  glitterOn: false,
+  redLightOn: false,
   stackOn: false,
   stackWords: true,
   graphic: { stackCount: 9, stackWidth: 1, stackColour: '#ffffff' },
+  outlineOn: false,
+  outline: { gap: 0.5, size: 0.65, rings: 0.35, handles: 0.5, colour: '#0d0f0c', line: 0 },
+  hudOn: false,
+  hud: { boxes: 9, windows: 2, links: 0.6, reveal: 1, blur: 0.5, line: 0.6, seed: 1, colour: '#f2f2f0' },
   surface: { grainAmount: 0.5, grainSize: 0.3, holoAmount: 0.5, holoSpeed: 0.5, duoAmount: 0.8, duoShadow: '#1a0d4d', duoLight: '#ffd980', cloudAmount: 0.5, cloudScale: 0.4, cloudTint: '#ccd9ff', meshAmount: 0.6, meshPalette: 0 },
-  finish: { caAmount: 0.5, vignetteAmount: 0.5, vignetteSize: 0.45, mixMode: 0, paperAmount: 0.9, paperTint: '#efe8d6', softAmount: 0.5, streakAmount: 0.3, streakLength: 0.5, lutId: 1, lutAmount: 0.8 },
+  finish: { caAmount: 0.5, vignetteAmount: 0.5, vignetteSize: 0.45, mixMode: 0, paperAmount: 0.9, paperTint: '#efe8d6', duoSubject: 0, softAmount: 0.5, streakAmount: 0.3, streakLength: 0.5, streakAngle: 0, streakRandom: 0, redColour: '#ed0d12', lutId: 1, lutAmount: 0.8, blurMode: 0, blurAmount: 0.25, blurAngle: 0, tiltY: 0.5, tiltBand: 0.15, dofFocus: 0.5, dofAmount: 0.5, glitterAmount: 0.5, glitterDensity: 0.5, redAngle: 300, redAmount: 0.9, redSize: 0.5, redShadow: 0.5, redGrey: 0, contourAmount: 0, contourScale: 0.55, contourWarp: 0.6, contourThick: 0.35, contourLevels: 10, lhAmount: 0, lhPitch: 0.65, lhHair: 0.06, lhGrain: 0.5, lhTone: 2, lhPaper: '#d3e26d', lhInk: '#16180f', cbAmount: 0, cbCells: 1, cbBlocks: 1, cbGrain: 0.6, cbPaper: '#e6e4de', cbDetail: 0.35, cbLight: 0.5, cbEdge: 0.8, cbHue: 0.85, cbRound: 0, meltAmount: 0, meltFront: 0.55, meltSoft: 0.5, meltSize: 0.5, meltSweep: 0, limeAmount: 0, meltTones: 0, meltDetail: 0.4, meltField: 0, vnAmount: 0, vnScale: 0.5, vnReach: 0.5, vnTone: 2, vnField: '#9ecbff', vnVein: '#ff1a00', gsAmount: 0, gsCells: 0.5, gsDensity: 0.75, gsDetail: 0.5, gsGlow: 0.5, gsSpread: 0.4, gsColour: '#ffffff' },
   glow: { threshold: 0.55, bloomAmount: 0.9, bloomRadius: 0.4, haloAmount: 0.7, haloSize: 0.6, haloTint: '#ffd9a0', glowPat: 0, glowPatAmt: 0.8, bitMode: 0, bitAmount: 1, bitCell: 4, bitLevel: 0.5, bitRamp: 0, bitMid: 0.5, bitDither: 0.7, bitSize: 0.9 },
 
   travel: 'swarm',
@@ -320,8 +358,10 @@ export function withEffectsStart(): Params {
     blightOn: false,
     redmetOn: false,
     chroma2On: false,
-    vbrntFingOn: false,
     glassGreenOn: false,
+    treat: 0,
+    treatSet: { ...TREAT_DEFAULTS },
+    facetOn: false,
     candyOn: false,
     cabrOn: false,
     convulsionsOn: false,
@@ -352,6 +392,9 @@ export function withEffectsStart(): Params {
     hdrOn: false,
     lutOn: false,
     blueGrainOn: false,
+    dofOn: false,
+    glitterOn: false,
+    redLightOn: false,
     stackOn: false,
     stackWords: false,
   };
@@ -375,7 +418,6 @@ export function withLightStart(p: Params): Params {
     panMode: true,                    // CURSOR on
     panAmount: 0.25,                  // AMOUNT 25%
     floatOn: false,
-    threeD: false,
   };
 }
 
@@ -405,6 +447,7 @@ export function parseParams(json: string, fallback: Params = defaults): Params {
       },
       fx: { ...fallback.fx, ...(parsed.fx || {}) },
       ss: { ...fallback.ss, ...(parsed.ss || {}) },
+      treatSet: { ...fallback.treatSet, ...(parsed.treatSet || {}) },
       emit: { ...fallback.emit, ...(parsed.emit || {}) },
       trail: { ...fallback.trail, ...(parsed.trail || {}) },
       looks: withoutCellSettings({ ...fallback.looks, ...(parsed.looks || {}) }),
@@ -412,6 +455,8 @@ export function parseParams(json: string, fallback: Params = defaults): Params {
       signal: { ...fallback.signal, ...(parsed.signal || {}) },
       surface: { ...fallback.surface, ...(parsed.surface || {}) },
       graphic: { ...fallback.graphic, ...(parsed.graphic || {}) },
+      hud: { ...fallback.hud, ...(parsed.hud || {}) },
+      outline: { ...fallback.outline, ...(parsed.outline || {}) },
     };
   } catch {
     return { ...fallback };
